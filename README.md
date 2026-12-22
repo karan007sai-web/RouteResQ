@@ -6,21 +6,7 @@ A selection-round demo of five simulated vehicles responding to inconsistent or 
 
 Extract the entire archive first. The compiled React site is in dist. Python 3.12 is recommended. You need internet for the first dependency installation. After that the demo uses local resources.
 
-**Windows 11** — Double-click Start-RouteResQ.bat and open http://127.0.0.1:8000 in one browser tab. Keep the terminal open. If you prefer PowerShell, run the following in the extracted RouteResQ folder.
-
-    py -3.12 -m venv .venv
-    .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-    .\.venv\Scripts\python.exe -m uvicorn server:app
-
-**macOS or Linux**
-
-    python3.12 -m venv .venv
-    source .venv/bin/activate
-    python -m pip install -r requirements.txt
-    python -m uvicorn server:app
-
-Open http://127.0.0.1:8000 and use Ctrl+C to stop. Use one active tab and a single server worker. Each visible client requests a one-second simulation tick approximately once per second. Hidden tabs stop advancing the demo. The in-memory session is shared and resets on restart or Reset. Opening index.html directly will not start the API.
-
+**Windows 11** — Open https://routeresq-c11k.onrender.com in one browser tab.
 ## 90-second judging demo
 
 | Time | Show and explain |
