@@ -1,55 +1,43 @@
-"""Reproducible synthetic evaluation; ground truth never enters the detector."""
-import json
+"""Reproducible synthetic-only benchmark, comparing identical sensor rows."""
+import json, time, platform
+import numpy as np
 from simulation import Simulation, norm
+from baseline_detector import Detector as Baseline
 
 def run():
-    tp = tn = fp = fn = restored = scenarios = 0
-    max_error = 0.0
-    max_latency = 0
-    baseline = Simulation()
-    for _ in range(1000):
-        baseline.tick()
-        for v in baseline.fleet:
-            tn += v.d.score >= 60
-            fp += v.d.score < 60
-        assert baseline.stats[-1][0] == 100
-    for onset in (1, 5, 20, 60, 120, 250):
-        for mode in ("Jamming", "Spoofing"):
-            for duration in (5, 10, 20, 60):
-                sim = Simulation()
-                for _ in range(onset):
-                    sim.tick()
-                sim.set_mode(mode)
-                scenarios += 1
-                for offset in range(1, duration + 1):
-                    sim.tick()
-                    for v in sim.fleet:
-                        labelled = v.id == sim.targets[0] or (
-                            v.id == sim.targets[1] and offset >= 3
-                        )
-                        rejected = v.d.score < 60
-                        tp += int(labelled and rejected)
-                        fn += int(labelled and not rejected)
-                        fp += int(not labelled and rejected)
-                        tn += int(not labelled and not rejected)
-                        max_error = max(max_error, norm(v.d.pos - v.truth))
-                max_latency = max(max_latency, *(v.latency or 0 for v in sim.fleet))
-                sim.set_mode("Normal")
-                for _ in range(3):
-                    sim.tick()
-                restored += not any(v.d.bad for v in sim.fleet)
-    return dict(
-        data="Synthetic scenarios only",
-        scenarios=scenarios,
-        true_positives=tp, true_negatives=tn, false_positives=fp, false_negatives=fn,
-        accuracy_pct=round(100 * (tp + tn) / (tp + tn + fp + fn), 4),
-        detection_recall_pct=round(100 * tp / (tp + fn), 4),
-        detection_precision_pct=round(100 * tp / (tp + fp), 4),
-        recovery_within_three_ticks=restored,
-        max_detection_latency_s=max_latency,
-        max_position_error_m=round(float(max_error), 3),
-        limitation="Fixed synthetic spoof offsets and dropped fixes; not a field validation."
-    )
-
-if __name__ == "__main__":
-    print(json.dumps(run(), indent=2))
+    results=[]
+    totals=dict(tp=0,tn=0,fp=0,fn=0)
+    errors=[]; old_errors=[]; times=[]
+    for size in (1,5,25):
+        for mode in ("Normal","Spoofing","Jamming"):
+            sim=Simulation(size)
+            sim.configure_targets([v.id for v in sim.fleet[:max(1,size//2)]])
+            old={v.id:Baseline() for v in sim.fleet}
+            for v in sim.fleet: old[v.id].feed(v.row)
+            local=[]; elapsed=[]
+            for tick in range(1,46):
+                if tick==6: sim.set_mode(mode)
+                if tick==36: sim.set_mode("Normal")
+                start=time.perf_counter()
+                sim.tick()
+                elapsed.append((time.perf_counter()-start)*1000)
+                for v in sim.fleet:
+                    d=old[v.id]; d.feed(v.row)
+                    attacked=sim.affected(v.id)
+                    rejected=v.d.score<60
+                    totals["tp" if attacked and rejected else "fn" if attacked else "fp" if rejected else "tn"]+=1
+                    e=norm(v.d.pos-v.truth); errors.append(e); local.append(e)
+                    old_errors.append(norm(d.pos-v.truth))
+            times.extend(elapsed)
+            results.append(dict(fleet=size,mode=mode,ticks=45,
+               mean_tick_ms=round(float(np.mean(elapsed)),2),
+               p95_tick_ms=round(float(np.percentile(elapsed,95)),2),
+               max_error_m=round(max(local),3),
+               recovered=not any(v.d.bad for v in sim.fleet)))
+    return dict(data="Synthetic only; fixed large GPS offset or missing fixes; not field validation",
+      python=platform.python_version(),scenarios=results,**totals,
+      samples=sum(totals.values()),ekf_map_rmse_m=round(float(np.sqrt(np.mean(np.square(errors)))),3),
+      baseline_rmse_m=round(float(np.sqrt(np.mean(np.square(old_errors)))),3),
+      max_tick_ms=round(max(times),2))
+if __name__=="__main__":
+    print(json.dumps(run(),indent=2))

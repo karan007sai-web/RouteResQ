@@ -7,6 +7,7 @@ FIELDS = (
 
 
 def read(path):
+    last = {}
     with Path(path).open(encoding="utf-8-sig", newline="") as f:
         rows = (
             json.load(f) if str(path).lower().endswith(".json") else csv.DictReader(f)
@@ -29,6 +30,14 @@ def read(path):
                 abs(r["latitude"]) > 90 or abs(r["longitude"]) > 180
             ):
                 raise ValueError("Invalid location")
+            if "scenario_id" in source:
+                r["scenario_id"] = str(source["scenario_id"]).strip()
+                if not r["scenario_id"]:
+                    raise ValueError("Empty scenario_id")
+            key = (r.get("scenario_id","legacy"), r["vehicle_id"])
+            if key in last and r["timestamp"] <= last[key]:
+                raise ValueError("Non-increasing timestamp in scenario/vehicle")
+            last[key] = r["timestamp"]
             yield r
 
 
@@ -38,7 +47,10 @@ if __name__ == "__main__":
 
     engines = {}
     for r in read(sys.argv[1]):
-        d = engines.setdefault(r["vehicle_id"], Detector())
+        key = (r.get("scenario_id","legacy"), r["vehicle_id"])
+        if key not in engines:
+            engines[key] = Detector()
+        d = engines[key]
         d.feed(r)
         print(
             r["timestamp"], r["vehicle_id"], d.score, d.reason, "DR" if d.bad else "GPS"

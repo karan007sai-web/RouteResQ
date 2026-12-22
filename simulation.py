@@ -1,6 +1,10 @@
 import heapq
+import math
+from functools import lru_cache
 import numpy as np
 from detector import Detector
+from road import neighbors
+from sklearn.cluster import DBSCAN
 
 # Demo operating budget, not a field-certified accuracy threshold.
 POSITION_BUDGET_M = 10.0
@@ -23,39 +27,42 @@ def norm(v):
     return float(np.linalg.norm(v))
 
 
-def path(start, end, zone=None):
-    queue = [(0, [start])]
-    seen = set()
+@lru_cache(maxsize=32)
+def edge_costs(zones):
+    costs = {}
+    for x in range(-7,8):
+        for y in range(-5,6):
+            u = (x,y)
+            for v in neighbors(u):
+                mx,my = (x+v[0])*75,(y+v[1])*75
+                risk = max((max(0.,1-math.hypot(mx-zx,my-zy)/285)
+                            for zx,zy in zones),default=0.)
+                costs[u,v] = 150+1200*risk
+    return costs
+
+def path(start,end,zone=None):
+    zones = () if zone is None else tuple(tuple(map(float,z)) for z in np.atleast_2d(zone))
+    costs = edge_costs(zones)
+    queue = [(0,[start])]
+    best = {start:0}
     while queue:
-        cost, p = heapq.heappop(queue)
-        u = p[-1]
-        if u in seen:
+        cost,p = heapq.heappop(queue)
+        u=p[-1]
+        if cost > best[u]:
             continue
         if u == end:
             return p
-        seen.add(u)
-        for dx, dy in [(1, 0), (-1, 0), (0, 1), (0, -1)]:
-            v = u[0] + dx, u[1] + dy
-            # Blocks without through streets force turns along the corridors.
-            if (u[1] == v[1] == 0 and min(u[0], v[0]) == -5) or (
-                u[1] == v[1] == 1 and min(u[0], v[0]) == 4
-            ):
-                continue
-            if abs(v[0]) > 7 or abs(v[1]) > 5 or v in seen:
-                continue
-            risk = (
-                0
-                if zone is None
-                else max(0, 1 - norm((point(u) + point(v)) / 2 - zone) / 285)
-            )
-            heapq.heappush(queue, (cost + 150 + 1200 * risk, p + [v]))
-
+        for v in neighbors(u):
+            new = cost+costs[u,v]
+            if new < best.get(v,float("inf")):
+                best[v] = new
+                heapq.heappush(queue,(new,p+[v]))
 
 class Vehicle:
     def __init__(self, spec):
         self.id, self.start, self.goal, self.node, self.speed = spec
         self.truth = point(self.node)
-        self.d = Detector()
+        self.d = Detector(map_matching=True)
         self.history = []
         self.trail = [list(n) for n in path(self.start, self.node)]
         if self.id == "VAN-05":
@@ -69,7 +76,7 @@ class Vehicle:
         self.normal = path(self.node, self.goal)
         self.route = path(self.node, self.goal, zone)
         self.warn = zone is not None and any(
-            norm(point(n) - zone) < 285 for n in self.normal
+            norm(point(n) - z) < 285 for n in self.normal for z in np.atleast_2d(zone)
         )
 
     def advance(self, zone):
@@ -123,7 +130,8 @@ class Vehicle:
         remaining = norm(point(self.node) - d.pos)
         return dict(
             id=self.id,
-            pos=list(d.pos / 150),
+            pos=(d.pos / 150).tolist(),
+            ml_score=d.ml_score,
             speed=round(self.row["speed"] * 3.6),
             heading=self.heading,
             score=d.score,
@@ -146,17 +154,28 @@ class Vehicle:
 
 
 class Simulation:
-    def __init__(self):
+    def __init__(self, fleet_size=5):
+        if not 1 <= fleet_size <= 25:
+            raise ValueError("Fleet size must be 1–25")
         self.t = 0
         self.paused = False
         self.mode = "Normal"
-        self.fleet = [Vehicle(s) for s in FLEET]
+        specs = list(FLEET)
+        for i in range(5,25):
+            x, y = (i*3)%13-6, (i*2)%9-4
+            specs.append((f"{['AMB','TRK','VAN'][i%3]}-{i+1:02}", (x,y), (-x if x else 6,-y), (x,y), 8+i%6))
+        self.fleet = [Vehicle(s) for s in specs[:fleet_size]]
+        # Default nearby targets preserve the existing demo. No ground truth is
+        # used by the detector or clustering; targets are simulator settings.
+        self.targets = [v.id for v in self.fleet[:min(2,fleet_size)]]
+        self.onset = 0
+        self.zones = []
         self.events = []
         self.reports = {}
         self.zone = None
         self.stats = []
         self.log("System", "Simulation initialized")
-        self.log("Fleet", "5 vehicles connected")
+        self.log("Fleet", f"{fleet_size} vehicles connected")
         self.log("GPS", "All navigation signals stable")
         self.record()
 
@@ -169,14 +188,6 @@ class Simulation:
     def set_mode(self, mode):
         if self.mode == mode:
             return
-        if self.mode == "Normal" and mode != "Normal":
-            pairs = [
-                (norm(a.truth - b.truth), a.id, b.id)
-                for i, a in enumerate(self.fleet)
-                for b in self.fleet[i + 1 :]
-            ]
-            _, a, b = next((p for p in pairs if p[0] < 450), min(pairs))
-            self.targets = [a, b]
         self.mode = mode
         self.onset = self.t
         self.log(
@@ -185,24 +196,35 @@ class Simulation:
             "info",
         )
 
+    def configure_targets(self, ids):
+        known = {v.id for v in self.fleet}
+        if len(ids) != len(set(ids)) or not set(ids) <= known:
+            raise ValueError("Targets must be unique existing vehicle IDs")
+        self.targets = list(ids)
+        self.onset = self.t
+        self.log("Simulator", f"{len(ids)} synthetic targets configured", "info")
+
+    def affected(self, vehicle_id):
+        if self.mode == "Normal" or vehicle_id not in self.targets:
+            return False
+        return self.t-self.onset >= (1 if vehicle_id == self.targets[0] else 3)
+
     def tick(self):
         if self.paused:
             return
         self.t += 1
         for v in self.fleet:
             before = v.warn
-            v.advance(self.zone)
+            v.advance(self.zones if self.zones else None)
             if v.warn and not before:
                 self.log(v.id, "Approaching suspected interference", "warn")
             was = v.d.bad
-            second = self.mode != "Normal" and v.id == self.targets[1]
-            affected = self.mode != "Normal" and (
-                v.id == self.targets[0] or (second and self.t - self.onset >= 3)
-            )
+            affected = self.affected(v.id)
+            second = v.id in self.targets[1:]
             attack = self.mode if affected else "Normal"
             v.measure(self.t, attack)
             if v.d.bad and not was:
-                v.latency = self.t - self.onset - (2 if second else 0)
+                v.latency = max(1, self.t - self.onset - (2 if second else 0)) if affected else None
                 self.reports[v.id] = (self.t, v.d.pos.copy())
                 self.log(
                     v.id,
@@ -217,41 +239,25 @@ class Simulation:
             for k, r in self.reports.items()
             if self.t - r[0] < 35 or next(v for v in self.fleet if v.id == k).d.bad
         }
-        new = None
-        if len(self.reports) >= 2:
-            a, b = [r[1] for r in sorted(self.reports.values(), key=lambda r: -r[0])][
-                :2
-            ]
-            if norm(a - b) <= 650:
-                new = (a + b) / 2
-        if (new is None) != (self.zone is None) or (
-            new is not None and norm(new - self.zone) > 1
-        ):
-            self.zone = new
-
+        # DBSCAN over distinct vehicle reports; only estimated report positions.
+        new = []
+        reports = sorted(self.reports.items())
+        if len(reports) >= 2:
+            positions = np.array([r[1][1] for r in reports])
+            labels = DBSCAN(eps=650, min_samples=2, n_jobs=1, algorithm="kd_tree").fit_predict(positions)
+            for label in sorted(set(labels)-{-1}):
+                points = positions[labels == label]
+                new.append(points.mean(axis=0))
+        changed = len(new) != len(self.zones) or any(
+            norm(a-b)>1 for a,b in zip(new,self.zones))
+        if changed:
+            self.zones = new
+            self.zone = new[0] if new else None
             for v in self.fleet:
-                v.plan(new)
+                v.plan(new if new else None)
                 if v.warn:
-                    self.log(
-                        v.id,
-                        "Approaching risk area"
-                        + (
-                            " · Route changed"
-                            if v.normal != v.route
-                            else " · Monitoring"
-                        ),
-                        "warn",
-                    )
-
-            self.log(
-                "Network",
-                (
-                    "Zone expired"
-                    if new is None
-                    else "2 reports · Suspected interference zone"
-                ),
-                "ok" if new is None else "danger",
-            )
+                    self.log(v.id, "Approaching risk area" + (" · Route changed" if v.normal != v.route else " · Monitoring"), "warn")
+            self.log("Network", f"{len(new)} suspected zone(s) · {len(reports)} reports" if new else "Zones expired", "danger" if new else "ok")
         self.record()
 
     def record(self):
@@ -259,8 +265,8 @@ class Simulation:
             self.stats
             + [
                 [
-                    round(sum(v.d.score for v in self.fleet) / 5),
-                    sum(v.d.bad for v in self.fleet),
+                    round(sum(v.d.score for v in self.fleet) / len(self.fleet)),
+                    sum(bool(v.d.bad) for v in self.fleet),
                     max(v.d.radius for v in self.fleet),
                     sum(v.previous for v in self.fleet) * 0.72,
                     round(100 * sum(v.d.radius <= POSITION_BUDGET_M for v in self.fleet) / len(self.fleet)),
@@ -274,7 +280,10 @@ class Simulation:
             mode=self.mode,
             paused=self.paused,
             vehicles=[v.output() for v in self.fleet],
-            zone=None if self.zone is None else list(self.zone / 150),
+            zone=None if self.zone is None else (self.zone / 150).tolist(),
+            zones=[(z / 150).tolist() for z in self.zones],
+            targets=self.targets,
+            affected_ids=[v.id for v in self.fleet if self.affected(v.id)],
             events=self.events[:200],
             stats=self.stats,
             position_budget_m=POSITION_BUDGET_M,
