@@ -529,25 +529,27 @@ export function City({ s, select, update }: { s: State; select: (i: number) => v
         <>
           <svg className="absolute inset-0 w-full h-full pointer-events-none">
             {s.zones.map((zone, z) => (
-              <polygon key={z}
+              <g key={z}><polygon
                 points={Array.from({ length: 64 }, (_, i) =>
                   p(
-                    zone[0] + 1.9 * Math.cos((i * Math.PI) / 32),
-                    zone[1] + 1.9 * Math.sin((i * Math.PI) / 32),
+                    zone[0] + (s.zone_radius_m/150) * Math.cos((i * Math.PI) / 32),
+                    zone[1] + (s.zone_radius_m/150) * Math.sin((i * Math.PI) / 32),
                   ).join(","),
                 ).join(" ")}
-                fill="#ff334a45"
-                stroke="#ff5267"
+                fill="#e11d4855"
+                stroke="#db123c"
                 strokeWidth="2"
                 strokeDasharray="7 4"
               />
+              <circle cx={p(zone[0],zone[1])[0]} cy={p(zone[0],zone[1])[1]} r="6" fill="#e11d48" stroke="white" strokeWidth="2"/>
+              </g>
             ))}
             {s.vehicles.map((v, i) => {
-              if(world && s.vehicles.length>10 && i!==focus && !v.dr) return null;
-              const color = v.dr ? "#ff596a" : (v.id.startsWith("AMB") ? colors[0] : v.id.startsWith("TRK") ? colors[1] : colors[4]);
+              if(world && s.vehicles.length>10 && i!==focus && !v.dr && !v.detour) return null;
+              const color = v.detour ? "#00e2ab" : v.dr ? "#ff596a" : (v.id.startsWith("AMB") ? colors[0] : v.id.startsWith("TRK") ? colors[1] : colors[4]);
               const points = (arr: P[]) =>
                 arr.map((a) => p(a[0], a[1]).join(",")).join(" ");
-              const line = points([...v.trail, v.pos, ...v.route]);
+              const line = points([v.pos, ...v.route]);
               return (
                 <g
                   key={v.id}
@@ -556,15 +558,16 @@ export function City({ s, select, update }: { s: State; select: (i: number) => v
                   strokeLinecap="round"
                   stroke={color}
                 >
-                  {v.warn && (
+                  <polyline points={points([...v.trail,v.pos])} strokeWidth="2" opacity=".42" />
+                  {v.detour && (
                     <polyline
-                      points={points([v.pos, ...v.normal])}
-                      stroke="#ff9b60"
-                      strokeWidth="2"
+                      points={points(v.original?.length ? v.original : [v.pos, ...v.normal])}
+                      stroke="#f47c12"
+                      strokeWidth="4"
                       strokeDasharray="4 6"
                     />
                   )}
-                  <polyline points={line} strokeWidth="9" opacity=".13" />
+                  <polyline points={line} strokeWidth="6" stroke="#062035" opacity=".8" />
                   <polyline points={line} strokeWidth="3" opacity=".92" />
                   <polyline
                     points={line}
@@ -631,7 +634,7 @@ export function City({ s, select, update }: { s: State; select: (i: number) => v
       </div>}
       {!world && notice && <div className="flight-note glass">{notice}</div>}
       {s.zone && (
-        <div className="zone glass">Suspected interference · {s.zones.length} zone(s)</div>
+        <div className="zone glass">{s.zones.length} risk {s.zones.length===1?"area":"areas"} · {s.zone_radius_m} m radius · {s.vehicles.filter(v=>v.detour).length} detours</div>
       )}
       <div className="views glass flex">
         {world && <select aria-label="Switch fleet city" disabled={!!loading} value={s.city && cities[s.city]?s.city:""} onChange={e=>void deploy(e.target.value,cities[e.target.value])}>
@@ -697,7 +700,7 @@ export function City({ s, select, update }: { s: State; select: (i: number) => v
         ))}
       </div>
       <div className="legend flex gap-4 glass">
-        {s.zone && <span className="shortpath">Shortest</span>}
+        {s.vehicles.some(v=>v.detour) && <><span className="shortpath">Original</span><span style={{color:"#00e2ab"}}>Detour</span></>}
         {["Ambulance", "Truck", "Van", "Threat zone"].map((a, i) => (
           <span key={a}>
             <i

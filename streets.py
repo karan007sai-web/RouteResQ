@@ -4,8 +4,37 @@ import heapq
 import math
 
 
+RADIUS = 180.0  # Illustrative buffer in metres around each first detection.
+
+
+def exposure(a, b, zones):
+    """Length inside the union of report circles, including partial crossings."""
+    length = math.dist(a,b)
+    if not length or not zones:
+        return 0.
+    ux, uy = (b[0]-a[0])/length, (b[1]-a[1])/length
+    spans = []
+    for x,y in zones:
+        dx,dy = x-a[0], y-a[1]
+        along = dx*ux + dy*uy
+        square = RADIUS**2 - (dx*uy-dy*ux)**2
+        if square <= 0:
+            continue
+        half = math.sqrt(square)
+        lo,hi = max(0.,along-half), min(length,along+half)
+        if hi > lo:
+            spans.append((lo,hi))
+    end = total = 0.
+    for lo,hi in sorted(spans):
+        total += max(0., hi-max(lo,end))
+        end = max(end,hi)
+    return total
+
+
 class Streets:
     def __init__(self, city, center, edges):
+        self.zone_key = None
+        self.risks = {}
         self.city = city
         self.center = center
         self.scale = 111320 * math.cos(math.radians(center[1]))
@@ -43,12 +72,18 @@ class Streets:
                 separation[a] = min(separation[a], math.dist(a, node))
 
     def path(self, start, end, zones=None):
+        # Share edge costs across the fleet until the report set changes.
+        if zones:
+            key = tuple(tuple(z) for z in zones)
+            if key != self.zone_key:
+                self.risks.clear()
+                self.zone_key = key
         previous = {}
-        costs = {start: 0.0}
-        queue = [(0.0, start)]
+        costs = {start: (0, 0.)}
+        queue = [(0, 0., start)]
         while queue:
-            cost, a = heapq.heappop(queue)
-            if cost != costs[a]:
+            risk, distance, a = heapq.heappop(queue)
+            if (risk, distance) != costs[a]:
                 continue
             if a == end:
                 route = [a]
@@ -57,13 +92,16 @@ class Streets:
                     route.append(a)
                 return route[::-1]
             for b, length in self.graph[a].items():
-                risk = 0
+                extra = 0
                 if zones:
-                    mid = ((a[0]+b[0])/2, (a[1]+b[1])/2)
-                    risk = max(0, 1-min(math.dist(mid,z) for z in zones)/285)
-                total = cost + length*(1+8*risk)
-                if total < costs.get(b, math.inf):
+                    edge = (a,b) if a < b else (b,a)
+                    if edge not in self.risks:
+                        self.risks[edge] = round(exposure(a,b,zones)*1000)
+                    extra = self.risks[edge]
+                # Prefer less exposure, then the shortest equally exposed route.
+                total = (risk+extra, distance+length)
+                if b not in costs or total < costs[b]:
                     costs[b] = total
                     previous[b] = a
-                    heapq.heappush(queue, (total,b))
+                    heapq.heappush(queue, (*total,b))
         raise ValueError("Disconnected street graph")
