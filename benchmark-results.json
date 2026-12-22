@@ -1,15 +1,95 @@
 {
-  "data": "Synthetic scenarios only",
-  "scenarios": 48,
-  "true_positives": 2184,
-  "true_negatives": 8516,
-  "false_positives": 0,
-  "false_negatives": 0,
-  "accuracy_pct": 100.0,
-  "detection_recall_pct": 100.0,
-  "detection_precision_pct": 100.0,
-  "recovery_within_three_ticks": 48,
-  "max_detection_latency_s": 1,
-  "max_position_error_m": 0.836,
-  "limitation": "Fixed synthetic spoof offsets and dropped fixes; not a field validation."
+  "data": "Synthetic only; fixed large GPS offset or missing fixes; not field validation",
+  "python": "3.12.16",
+  "scenarios": [
+    {
+      "fleet": 1,
+      "mode": "Normal",
+      "ticks": 45,
+      "mean_tick_ms": 27.19,
+      "p95_tick_ms": 118.72,
+      "max_error_m": 0.393,
+      "recovered": true
+    },
+    {
+      "fleet": 1,
+      "mode": "Spoofing",
+      "ticks": 45,
+      "mean_tick_ms": 14.29,
+      "p95_tick_ms": 48.97,
+      "max_error_m": 0.455,
+      "recovered": true
+    },
+    {
+      "fleet": 1,
+      "mode": "Jamming",
+      "ticks": 45,
+      "mean_tick_ms": 2.64,
+      "p95_tick_ms": 8.92,
+      "max_error_m": 0.455,
+      "recovered": true
+    },
+    {
+      "fleet": 5,
+      "mode": "Normal",
+      "ticks": 45,
+      "mean_tick_ms": 115.47,
+      "p95_tick_ms": 339.96,
+      "max_error_m": 0.431,
+      "recovered": true
+    },
+    {
+      "fleet": 5,
+      "mode": "Spoofing",
+      "ticks": 45,
+      "mean_tick_ms": 69.99,
+      "p95_tick_ms": 233.24,
+      "max_error_m": 0.465,
+      "recovered": true
+    },
+    {
+      "fleet": 5,
+      "mode": "Jamming",
+      "ticks": 45,
+      "mean_tick_ms": 127.2,
+      "p95_tick_ms": 442.15,
+      "max_error_m": 0.465,
+      "recovered": true
+    },
+    {
+      "fleet": 25,
+      "mode": "Normal",
+      "ticks": 45,
+      "mean_tick_ms": 671.81,
+      "p95_tick_ms": 1594.92,
+      "max_error_m": 0.436,
+      "recovered": true
+    },
+    {
+      "fleet": 25,
+      "mode": "Spoofing",
+      "ticks": 45,
+      "mean_tick_ms": 420.5,
+      "p95_tick_ms": 870.35,
+      "max_error_m": 0.466,
+      "recovered": true
+    },
+    {
+      "fleet": 25,
+      "mode": "Jamming",
+      "ticks": 45,
+      "mean_tick_ms": 299.8,
+      "p95_tick_ms": 559.38,
+      "max_error_m": 0.466,
+      "recovered": true
+    }
+  ],
+  "tp": 852,
+  "tn": 3333,
+  "fp": 0,
+  "fn": 0,
+  "samples": 4185,
+  "ekf_map_rmse_m": 0.228,
+  "baseline_rmse_m": 0.558,
+  "max_tick_ms": 1964.62
 }
