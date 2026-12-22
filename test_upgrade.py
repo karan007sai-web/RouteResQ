@@ -12,7 +12,7 @@ class UpgradeTests(unittest.TestCase):
     def test_fleet_bounds_and_modes(self):
         for size in (1, 5, 25):
             s=Simulation(size)
-            for mode in ("Normal","Spoofing","Jamming","Meaconing"):
+            for mode in ("Normal","Spoofing","Jamming","NaturalLoss"):
                 s.configure_targets([s.fleet[-1].id])
                 s.set_mode(mode)
                 for _ in range(4): s.tick()
@@ -27,27 +27,43 @@ class UpgradeTests(unittest.TestCase):
         for size in (0,26):
             with self.assertRaises(ValueError): Simulation(size)
 
-    def test_timing_only_and_recovery(self):
+    def test_environment_passage(self):
         s, control = Simulation(2), Simulation(2)
         v, other = s.fleet
         s.configure_targets([v.id])
-        s.set_mode("Meaconing")
-        s.tick()
-        control.tick()
-        expected = dict(control.fleet[0].row)
-        expected["gps_timestamp"] -= .75
-        self.assertEqual(v.row, expected)
-        self.assertEqual(other.row, control.fleet[1].row)
-        self.assertTrue(v.d.bad)
-        self.assertIn("-750 ms", v.d.reason)
-        self.assertFalse(other.d.bad)
-        scores = s.state()["detection"]
-        self.assertEqual(scores["Meaconing"]["tp"], 1)
-        self.assertIsNone(scores["Spoofing"]["f1"])
-        s.set_mode("Normal")
-        for i in range(3):
+        s.set_mode("NaturalLoss")
+        for tick in range(1,16):
             s.tick()
-            self.assertEqual(v.d.bad, i < 2)
+            control.tick()
+            state = json.loads(json.dumps(jsonable_encoder(s.state()),allow_nan=False))
+            self.assertEqual(other.row, control.fleet[1].row)
+            self.assertEqual(v.row["speed"], control.fleet[0].row["speed"])
+            self.assertEqual(v.row["latitude"] is None, 4 <= tick <= 9)
+            if tick <= 12:
+                self.assertEqual(state["environments"], {v.id:"Tunnel" if 4 <= tick <= 9 else "Buildings"})
+                if tick <= 3:
+                    self.assertNotEqual(v.row["longitude"], control.fleet[0].row["longitude"])
+            else:
+                self.assertEqual(state["environments"], {})
+                self.assertEqual(state["mode"], "Normal")
+            self.assertEqual(v.d.bad, tick < 15)
+        scores = state["detection"]
+        self.assertEqual(scores["NaturalLoss"]["tp"]+scores["NaturalLoss"]["fn"],12)
+        self.assertIsNone(scores["Jamming"]["f1"])
+
+    def test_staggered_environment_and_pause(self):
+        s = Simulation(2)
+        s.set_mode("NaturalLoss")
+        for _ in range(4): s.tick()
+        self.assertEqual(list(s.state()["environments"].values()), ["Tunnel","Buildings"])
+        s.paused = True
+        s.tick()
+        self.assertEqual(s.t,4)
+        s.paused = False
+        for _ in range(10): s.tick()
+        self.assertEqual(s.state()["affected_ids"],[s.fleet[1].id])
+        s.tick()
+        self.assertEqual(s.mode,"Normal")
 
     def test_clock_threshold_and_legacy(self):
         from detector import Detector

@@ -701,7 +701,7 @@ export function City({ s, select, update, replay }: { replay:boolean; s: State; 
       </div>
       <div className="legend flex gap-4 glass">
         {s.vehicles.some(v=>v.detour) && <><span className="shortpath">Original</span><span style={{color:"#00e2ab"}}>Detour</span></>}
-        {["Ambulance", "Truck", "Van", "Threat zone"].map((a, i) => (
+        {["Ambulance", "Truck", "Van", "GPS risk area"].map((a, i) => (
           <span key={a}>
             <i
               style={{

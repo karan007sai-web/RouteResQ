@@ -47,7 +47,7 @@ def evaluate(path, truth_path, model=None, train_scenarios=()):
         d.feed(row)
         label = labels[(*k,row["timestamp"])]
         kind = label["attack_type"].strip().lower()
-        if kind not in ("normal","spoofing","jamming","meaconing"):
+        if kind not in ("normal","spoofing","jamming","natural_loss"):
             raise ValueError("Unexpected attack_type")
         attacked = kind != "normal"
         rejected = d.score < 60

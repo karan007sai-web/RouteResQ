@@ -51,7 +51,7 @@ class ZoneTests(unittest.TestCase):
 
     def test_single_alert_and_expiry(self):
         roads=Streets("test",(77,13),[(0,0,100,0),(100,0,300,0),(300,0,550,0)])
-        for mode in ("Jamming","Spoofing","Meaconing"):
+        for mode in ("Jamming","Spoofing","NaturalLoss"):
             sim=Simulation(1,roads)
             for _ in range(5): sim.tick()
             sim.set_mode(mode)
