@@ -24,7 +24,7 @@ A mode chosen during pause takes effect on the next tick. Choose attack count or
 ## How the prototype works
 
 - **Frontend** — main.tsx uses React, TypeScript, Tailwind CSS and Framer Motion. City.tsx uses the MapLibre GL JS camera for projection and interaction. A seeded canvas layer draws the pitched city and is cached between camera changes. SVG paths and CSS interpolation move the fleet. Select 2D for flat roads. A canvas projection supports dragging and zoom buttons without WebGL2. The offline demo grid needs no tile service.
-- **Simulation** — fictional 150 m grid with up to 25 vehicles. Synthetic GPS faults modify only simulated observations. The simulator owns truth and attack configuration; the detector receives sensor rows only.
+- **Simulation** — World map street segments or a fictional 150 m demo grid with up to 25 vehicles. Synthetic GPS faults modify only simulated observations. The simulator owns truth and attack configuration; the detector receives sensor rows only.
 - **Trust and EKF** — three-state position/heading filter uses independent speed, heading, and gyro Z, with nonlinear motion prediction, a Jacobian covariance update and gated GPS correction. The 32-tree Isolation Forest is fitted once on seeded synthetic clean residuals; its decision score supplements a physical innovation gate. Missing fixes are rejected directly.
 - **Recovery** — three consistent fixes restore GPS correction. Uncertainty is a modelled covariance radius, not measured accuracy; the nearest heading-compatible fictional road segment is used only within 18 m, without reducing covariance. Accelerometer samples are logged, not fused.
 - **Collaboration** — DBSCAN clusters distinct estimated incident reports (650 m neighborhood, minimum two vehicles). Noise reports do not make zones. Reports expire after 35 seconds unless recovery continues. Multiple zone centers feed the risk-weighted Dijkstra route. Zones are suspected areas, not verified interference sources.
@@ -95,6 +95,14 @@ All scenarios are software-only and do not transmit RF signals or access actual 
 
 The World map uses OpenFreeMap Liberty with OpenStreetMap data and MapLibre attribution. A network connection and WebGL2 are needed. Use the top-left map switch for the offline fictional grid. If startup times out or WebGL is unavailable, the dashboard returns to the grid. Map label density and building footprints depend on coverage and zoom. Extruded building heights can be approximations.
 
-Click the map, then use WASD to move, Q/E for bearing, R/F for altitude via zoom, I/K for tilt in 3D and Shift for faster motion. Right-drag rotates and tilts. Fly to a preset city or explore manually. Recenter returns to the simulated Bengaluru fleet. The routes remain synthetic and are not snapped to real streets. The overlay hides below zoom 12 or when the simulation center leaves the viewport.
+Click the map, then use WASD to move, Q/E for bearing, R/F for altitude via zoom, I/K for tilt in 3D and Shift for faster motion. Right-drag rotates and tilts. Fly to a preset city or explore manually. Recenter returns to the active city. Fleet markers hide below zoom 10.
 
 Analytics shows cumulative per-observation F1, precision, recall and confusion counts for this drive. Each mode compares its own injected faults against all clean observations and excludes the other fault. The overall result counts clean readings once. The evaluation module sees fault labels only after inference. A score below 60 is a rejection. F1 is 2TP/(2TP+FP+FN) and remains blank until a positive example occurs. Pause stops sampling. Reset or resize starts a new evaluation. These are synthetic detector scores, not real-world validation or an Isolation Forest-only evaluation.
+
+## Street mode
+
+World map starts in 2D. Choose a city to move the fleet, or pan to a neighborhood and choose **Move fleet here**. Both start a fresh drive and reset scores, preserving fleet size, selected targets, pause and fault mode. The single in-memory session is shared across tabs and users. Use one tab for the demo. Follow tracks a selected vehicle. Drag to disengage. Switch to 3D for tilt.
+
+The browser extracts road lines once per deployment from loaded OpenFreeMap transportation tiles (OpenStreetMap contributors, ODbL). Up to 2,400 segments around the camera center are sent to /api/streets. The server selects a connected component, simulates traffic and runs risk-weighted routing on it. The graph is undirected. Map tiles simplify geometry and omit some intersections, one-way restrictions and turn rules. Vehicles may share starts on sparse networks. This is a visual simulation, unsuitable for driving directions. Choose another neighborhood if roads are unavailable. The demo grid remains available via the map switch.
+
+Above ten vehicles, routine paths and labels are reduced. A single-pixel-ratio map and 2D default reduce graphics work. Performance depends on device and tile availability.

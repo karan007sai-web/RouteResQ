@@ -59,6 +59,8 @@ type Vehicle = {
 type Score = { f1: number|null; precision:number|null; recall:number|null; tp:number; fp:number; fn:number; tn:number };
 const pct = (value:number|null) => value===null ? "—" : (100*value).toFixed(1)+"%";
 export type State = {
+  city: string|null;
+  center: [number,number];
   detection: Record<string,Score>;
   t: number;
   mode: string;
@@ -268,7 +270,7 @@ function App() {
         <div className="ml-auto flex items-center gap-5">
           <span className="synthetic">
             <FlaskConical size={14} />
-            Synthetic data
+            Simulated fleet
           </span>
           <time>
             <Clock3 size={15} />
@@ -349,7 +351,7 @@ function App() {
             {page === 0 ? (
               <>
                 <div className="left">
-                  <City s={s} select={select} />
+                  <City s={s} select={select} update={set} />
                   <section className="panel timeline">
                     <button className="score-link" onClick={()=>show(1)}>Detection F1 · {pct(s.detection.Overall.f1)}</button>
                     <div className="title">

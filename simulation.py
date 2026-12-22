@@ -108,11 +108,14 @@ class Vehicle:
         if attack == "Spoofing":
             gps += np.array([330.0, -215.0])
         missing = attack == "Jamming"
+        streets = self.d.streets
+        lng, lat = streets.center if streets else (77.59,12.97)
+        scale = streets.scale if streets else 108500
         self.row = dict(
             vehicle_id=self.id,
             timestamp=t,
-            latitude=None if missing else 12.97 + gps[1] / 111000,
-            longitude=None if missing else 77.59 + gps[0] / 108500,
+            latitude=None if missing else lat + gps[1] / 111000,
+            longitude=None if missing else lng + gps[0] / scale,
             speed=sensor,
             heading=self.heading,
             ax=sensor - getattr(self, "previous", sensor),
@@ -154,8 +157,68 @@ class Vehicle:
         )
 
 
+class StreetVehicle(Vehicle):
+    def __init__(self, spec, streets, index):
+        self.id, self.speed = spec[0], spec[-1]
+        self.streets = streets
+        starts = streets.starts
+        self.node = self.start = starts[index % len(starts)]
+        self.goal = max(starts, key=lambda b: math.dist(self.node,b))
+        self.truth = np.array(self.node, dtype=float)
+        self.d = Detector(streets=streets)
+        self.heading = 0
+        self.history = []
+        self.trail = []
+        self.plan(None)
+        self.measure(0, "Normal")
+        self.latency = None
+
+    def plan(self, zones):
+        self.normal = self.streets.path(self.node, self.goal)
+        self.route = self.streets.path(self.node, self.goal, zones) if zones else self.normal[:]
+        self.warn = bool(zones) and (self.normal != self.route or any(
+            math.dist(a,z) < 285 for a in self.normal for z in zones))
+
+    def advance(self, zones):
+        if math.dist(self.node, self.truth) < .001:
+            if self.node == self.goal:
+                self.goal, self.start = self.start, self.goal
+                self.plan(zones)
+            self.trail = (self.trail+[self.node])[-10:]
+            self.route = self.route[1:]
+            self.node = self.route[0]
+            self.normal = (self.normal[1:] if self.normal[1] == self.node
+                           else self.streets.path(self.node, self.goal))
+        delta = self.node-self.truth
+        self.truth += delta*min(1, self.speed/norm(delta))
+
+    def measure(self, t, attack):
+        super().measure(t, attack)
+        # Project the EKF estimate onto nearby segments of the scheduled road.
+        line = self.trail[-2:] + self.route[:3]
+        best = 18.
+        estimate = self.d.pos
+        for a,b in zip(line,line[1:]):
+            direction = np.subtract(b,a)
+            ratio = (estimate-a)@direction / (direction@direction)
+            projection = a+max(0,min(1,ratio))*direction
+            distance = norm(projection-estimate)
+            if distance < best:
+                self.d.pos, best = projection, distance
+
+    def output(self):
+        out = super().output()
+        for key in ("trail","route","normal"):
+            out[key] = [[x/150,y/150] for x,y in getattr(self,key)[:100]]
+        out["distances"] = [round(math.dist(self.node,self.d.pos)+
+            sum(math.dist(a,b) for a,b in zip(line,line[1:])))
+            for line in (self.normal,self.route)]
+        return out
+
+
 class Simulation:
-    def __init__(self, fleet_size=5):
+    def __init__(self, fleet_size=5, streets=None):
+        self.streets = streets
         if not 1 <= fleet_size <= 25:
             raise ValueError("Fleet size must be 1–25")
         self.t = 0
@@ -166,7 +229,8 @@ class Simulation:
         for i in range(5,25):
             x, y = (i*3)%13-6, (i*2)%9-4
             specs.append((f"{['AMB','TRK','VAN'][i%3]}-{i+1:02}", (x,y), (-x if x else 6,-y), (x,y), 8+i%6))
-        self.fleet = [Vehicle(s) for s in specs[:fleet_size]]
+        self.fleet = [StreetVehicle(s, streets, i) if streets else Vehicle(s)
+                      for i,s in enumerate(specs[:fleet_size])]
         # Default nearby targets preserve the existing demo. No ground truth is
         # used by the detector or clustering; targets are simulator settings.
         self.targets = [v.id for v in self.fleet[:min(2,fleet_size)]]
@@ -280,6 +344,8 @@ class Simulation:
     def state(self):
         return dict(
             t=self.t,
+            city=self.streets.city if self.streets else None,
+            center=self.streets.center if self.streets else [77.59,12.97],
             mode=self.mode,
             detection=self.metrics.snapshot(),
             paused=self.paused,
