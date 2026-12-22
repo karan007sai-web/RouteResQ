@@ -837,3 +837,15 @@ dt {
 .target-list input { accent-color:#4bd7ff; }
 .fleet { grid-template-rows:auto; grid-auto-rows:minmax(48px,auto); overflow:auto; max-height:420px; }
 .bars { max-width:78px; overflow:hidden; }
+.flight-note {top:66px;left:16px;padding:6px 10px;max-width:280px;pointer-events:none;font-size:11px}
+.flight-note div {margin-top:5px;line-height:1.65}
+.views select {background:#0c1d31;color:#cfedff;font-size:12px;max-width:100px}
+.maptitle button {color:#65defc}
+.city .maplibregl-ctrl-bottom-right {bottom:48px}
+.city .maplibregl-ctrl-attrib {color:#111}
+.score-link {float:right;color:#52dfcb;font-size:12px;padding:5px}
+.scores {display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:14px;margin:16px 0}
+.scores article {background:#0a1525;border:1px solid #243950;border-radius:12px;padding:16px;font-size:13px}
+.scores strong {display:block;font-size:26px;color:#47ddbd;margin:6px 0}
+.scores small {color:#a4b6cb}
+@media(max-width:1350px){.city .zone {top:auto;bottom:62px}}

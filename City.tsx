@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { flight } from "./flight";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import {
@@ -240,11 +241,24 @@ export function City({ s, select }: { s: State; select: (i: number) => void }) {
   const root = useRef<HTMLDivElement>(null),
     base = useRef<HTMLCanvasElement>(null),
     host = useRef<HTMLDivElement>(null);
+  const [world, setWorld] = useState(true);
+  const [notice, setNotice] = useState("");
+  const [help, setHelp] = useState(false);
+  const camera = useRef<maplibregl.Map | null>(null);
+  const saved = useRef<maplibregl.CameraOptions | null>(null);
   const [depth, setDepth] = useState(true),
     [full, setFull] = useState(false);
   const [project, setProject] = useState<{ p: Projection }>();
   const ctrl = useRef<(n: number) => void>(() => {});
   useEffect(() => {
+    let disposed = false, timer = 0;
+    let detach = () => {};
+    setProject(undefined);
+    const fallback = () => {
+      if(disposed || !world) return;
+      setNotice("World map unavailable · Using demo grid");
+      setWorld(false);
+    };
     let el = root.current!,
       canvas = base.current!,
       m: maplibregl.Map | undefined;
@@ -295,7 +309,7 @@ export function City({ s, select }: { s: State; select: (i: number) => void }) {
               h * 0.53 + dy - v * k * Math.cos(tilt),
             ];
           };
-      paint(ctx, w, h, p, depth, pitch);
+      if (!world) paint(ctx, w, h, p, depth, pitch);
       setProject({ p });
     };
     const home = () => {
@@ -320,12 +334,13 @@ export function City({ s, select }: { s: State; select: (i: number) => void }) {
     };
     const turn = (degrees: number, elevation: number) => {
       bearing = (bearing + degrees) % 360;
-      pitch = depth ? Math.max(15, Math.min(59, pitch + elevation)) : 0;
+      pitch = depth ? Math.max(15, Math.min(world ? 80 : 59, pitch + elevation)) : 0;
       m?.jumpTo({ bearing, pitch });
       redraw();
     };
     ctrl.current = (n) => {
       if (!n) return home();
+      if(world && m) {bearing=m.getBearing();pitch=m.getPitch();}
       if (Math.abs(n) === 2) return turn(n * 7.5, 0);
       if (Math.abs(n) === 3) return turn(0, n * 2);
       if (m) m.jumpTo({ zoom: m.getZoom() + n * 0.4 });
@@ -333,6 +348,7 @@ export function City({ s, select }: { s: State; select: (i: number) => void }) {
       redraw();
     };
     const target = host.current!;
+    if (!world) {
     target.oncontextmenu = (e) => e.preventDefault();
     target.onpointerdown = (e) => {
       target.setPointerCapture(e.pointerId);
@@ -358,35 +374,67 @@ export function City({ s, select }: { s: State; select: (i: number) => void }) {
       e.preventDefault();
       ctrl.current(e.deltaY < 0 ? 1 : -1);
     };
+    }
     try {
       if (!document.createElement("canvas").getContext("webgl2")) throw Error();
       m = new maplibregl.Map({
         container: target,
         center,
         zoom: zoom(),
-        minZoom: zoom() - 0.7,
-        maxZoom: zoom() + 1.4,
+        minZoom: world ? 1 : zoom() - 0.7,
+        maxZoom: world ? 19 : zoom() + 1.4,
+        maxPitch: depth ? 80 : 0,
         pitch: depth ? 46 : 0,
         bearing: depth ? 15 : 0,
-        style: { version: 8, sources: {}, layers: [] },
-        attributionControl: false,
-        interactive: false,
-        dragRotate: false,
-        touchPitch: false,
+        style: world ? "https://tiles.openfreemap.org/styles/liberty" : { version: 8, sources: {}, layers: [] },
+        attributionControl: world ? {compact:true} : false,
+        interactive: world,
+        dragRotate: world,
+        touchPitch: world && depth,
         pixelRatio: 1,
         fadeDuration: 0,
       });
-      m.touchZoomRotate.disableRotation();
+      if (world) {
+        camera.current=m;
+        const map=m;
+        detach=flight(map,depth);
+        map.on("move",redraw);
+        map.on("webglcontextlost",fallback);
+        timer=window.setTimeout(fallback,20000);
+        map.once("load",()=>{
+          if(disposed) return;
+          clearTimeout(timer);
+          const layers=map.getStyle().layers;
+          const building=layers.find(l=>l.type==="fill" && l["source-layer"]==="building");
+          if(depth && building && "source" in building && !layers.some(l=>l.type==="fill-extrusion")){
+            map.addLayer({id:"route-buildings",type:"fill-extrusion",source:building.source,
+              "source-layer":"building",minzoom:14,
+              paint:{"fill-extrusion-color":"#a4b5c4","fill-extrusion-opacity":0.78,
+                "fill-extrusion-height":["coalesce",["get","render_height"],8],
+                "fill-extrusion-base":["coalesce",["get","render_min_height"],0]}},
+              layers.find(l=>l.type==="symbol")?.id);
+          }
+        });
+      } else m.touchZoomRotate.disableRotation();
     } catch {
       m = undefined;
+      fallback();
     }
     const ro = new ResizeObserver(() => {
       m?.resize();
-      home();
+      if(world) redraw(); else home();
     });
     ro.observe(el);
-    home();
+    if(world && m && saved.current) {
+      m.jumpTo({...saved.current,pitch:depth ? 50 : 0});
+      draw();
+    } else home();
     return () => {
+      disposed=true;
+      if(world && m) saved.current={center:m.getCenter(),zoom:m.getZoom(),bearing:m.getBearing()};
+      camera.current=null;
+      detach();
+      clearTimeout(timer);
       clearTimeout(hold);
       ro.disconnect();
       target.onpointerdown = target.onpointermove = null;
@@ -397,7 +445,7 @@ export function City({ s, select }: { s: State; select: (i: number) => void }) {
       cancelAnimationFrame(frame);
       m?.remove();
     };
-  }, [depth]);
+  }, [depth,world]);
   const p = project?.p;
   return (
     <section ref={root} className={"city panel " + (full ? "expanded" : "")}>
@@ -406,7 +454,7 @@ export function City({ s, select }: { s: State; select: (i: number) => void }) {
         ref={base}
         className="absolute inset-0 w-full h-full pointer-events-none"
       />
-      {p && (
+      {p && (!world || (camera.current && camera.current.getZoom()>=12 && camera.current.getBounds().contains(center))) && (
         <>
           <svg className="absolute inset-0 w-full h-full pointer-events-none">
             {s.zones.map((zone, z) => (
@@ -458,7 +506,7 @@ export function City({ s, select }: { s: State; select: (i: number) => void }) {
               );
             })}
           </svg>
-          {districts.map(([name, a, b]) => {
+          {!world && districts.map(([name, a, b]) => {
             const [x, y] = p(a, b);
             if(y<64 || y>(root.current?.clientHeight??0)-62 || x<65 || x>(root.current?.clientWidth??0)-105)return null;
             if (
@@ -502,12 +550,24 @@ export function City({ s, select }: { s: State; select: (i: number) => void }) {
       )}
       <div className="maptitle glass flex items-center gap-2">
         <MapPin size={15} />
-        Bengaluru · Simulated
+        <button onClick={()=>{setNotice("");setWorld(!world); setHelp(false);}} title="Switch basemap">{world ? "World map ▾" : "Demo grid ▾"}</button>
+        {world && <button onClick={()=>setHelp(!help)} aria-expanded={help}>Fly controls</button>}
       </div>
+      {world && <div className="flight-note glass">Synthetic routes · Bengaluru
+        {help && <div>Click map to fly · WASD move · Q/E rotate · R/F rise/dive · I/K tilt in 3D · Shift speeds up · Recenter returns to fleet</div>}
+      </div>}
+      {notice && <div className="flight-note glass">{notice}</div>}
       {s.zone && (
         <div className="zone glass">Suspected interference · {s.zones.length} zone(s)</div>
       )}
       <div className="views glass flex">
+        {world && <select aria-label="Fly to city" value="" onChange={e=>{
+          const [lng,lat]=e.target.value.split(",").map(Number);
+          camera.current?.flyTo({center:[lng,lat],zoom:14.5,pitch:depth?55:0,duration:2200});
+        }}>
+          <option value="" disabled>Fly to…</option>
+          {Object.entries({Bengaluru:"77.59,12.97",Mumbai:"72.8777,19.076",Delhi:"77.209,28.6139",Chennai:"80.2707,13.0827",Hyderabad:"78.4867,17.385",Mysuru:"76.6394,12.2958",Paris:"2.3522,48.8566",Tokyo:"139.6917,35.6895","New York":"-74.006,40.7128"}).map(([city,ll])=><option key={city} value={ll}>{city}</option>)}
+        </select>}
         {["2D", "3D"].map((a, i) => (
           <button
             key={a}

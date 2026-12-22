@@ -1,3 +1,4 @@
+from evaluation import DetectionMetrics
 import heapq
 import math
 from functools import lru_cache
@@ -158,6 +159,7 @@ class Simulation:
         if not 1 <= fleet_size <= 25:
             raise ValueError("Fleet size must be 1–25")
         self.t = 0
+        self.metrics = DetectionMetrics()
         self.paused = False
         self.mode = "Normal"
         specs = list(FLEET)
@@ -223,6 +225,7 @@ class Simulation:
             second = v.id in self.targets[1:]
             attack = self.mode if affected else "Normal"
             v.measure(self.t, attack)
+            self.metrics.observe(attack, v.d.score < 60)
             if v.d.bad and not was:
                 v.latency = max(1, self.t - self.onset - (2 if second else 0)) if affected else None
                 self.reports[v.id] = (self.t, v.d.pos.copy())
@@ -278,6 +281,7 @@ class Simulation:
         return dict(
             t=self.t,
             mode=self.mode,
+            detection=self.metrics.snapshot(),
             paused=self.paused,
             vehicles=[v.output() for v in self.fleet],
             zone=None if self.zone is None else (self.zone / 150).tolist(),
