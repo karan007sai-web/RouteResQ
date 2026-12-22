@@ -1,3 +1,4 @@
+from streets import RADIUS, exposure
 from evaluation import DetectionMetrics
 import heapq
 import math
@@ -146,6 +147,7 @@ class Vehicle:
             within_budget=bool(d.radius <= POSITION_BUDGET_M),
             latency=self.latency,
             warn=self.warn,
+            detour=self.normal != self.route,
             trail=self.trail,
             route=self.route,
             normal=self.normal,
@@ -175,20 +177,38 @@ class StreetVehicle(Vehicle):
 
     def plan(self, zones):
         self.normal = self.streets.path(self.node, self.goal)
-        self.route = self.streets.path(self.node, self.goal, zones) if zones else self.normal[:]
-        self.warn = bool(zones) and (self.normal != self.route or any(
-            math.dist(a,z) < 285 for a in self.normal for z in zones))
+        self.route = self.normal[:]
+        self.original = []
+        self.detour = False
+        self.warn = False
+        if not zones:
+            return
+        def inside(line):
+            return sum(exposure(a,b,zones) for a,b in zip(line,line[1:]))
+        baseline = inside(self.normal)
+        self.warn = bool(baseline or exposure(self.d.pos, self.node, zones))
+        if baseline:
+            alternative = self.streets.path(self.node, self.goal, zones)
+            if inside(alternative) + .01 < baseline:
+                self.route = alternative
+                self.detour = True
+                self.original = self.normal[:]
 
     def advance(self, zones):
         if math.dist(self.node, self.truth) < .001:
             if self.node == self.goal:
                 self.goal, self.start = self.start, self.goal
                 self.plan(zones)
+            if self.detour and self.route == self.normal and self.node in self.original:
+                self.detour = False
+                self.original = []
             self.trail = (self.trail+[self.node])[-10:]
             self.route = self.route[1:]
             self.node = self.route[0]
             self.normal = (self.normal[1:] if self.normal[1] == self.node
                            else self.streets.path(self.node, self.goal))
+            if self.warn and not self.detour:
+                self.warn = any(exposure(a,b,zones) for a,b in zip(self.trail[-1:]+self.route,self.route))
         delta = self.node-self.truth
         self.truth += delta*min(1, self.speed/norm(delta))
 
@@ -208,8 +228,10 @@ class StreetVehicle(Vehicle):
 
     def output(self):
         out = super().output()
+        out["detour"] = self.detour
+        out["original"] = [[x/150,y/150] for x,y in self.original]
         for key in ("trail","route","normal"):
-            out[key] = [[x/150,y/150] for x,y in getattr(self,key)[:100]]
+            out[key] = [[x/150,y/150] for x,y in getattr(self,key)]
         out["distances"] = [round(math.dist(self.node,self.d.pos)+
             sum(math.dist(a,b) for a,b in zip(line,line[1:])))
             for line in (self.normal,self.route)]
@@ -236,6 +258,7 @@ class Simulation:
         self.targets = [v.id for v in self.fleet[:min(2,fleet_size)]]
         self.onset = 0
         self.zones = []
+        self.cluster_count = 0
         self.events = []
         self.reports = {}
         self.zone = None
@@ -315,6 +338,11 @@ class Simulation:
             for label in sorted(set(labels)-{-1}):
                 points = positions[labels == label]
                 new.append(points.mean(axis=0))
+        self.cluster_count = len(new)
+        # A single alert is actionable on streets even without corroboration.
+        # Keep the first estimated fix stable instead of chasing moving vehicles.
+        if self.streets:
+            new = [r[1] for _,r in reports]
         changed = len(new) != len(self.zones) or any(
             norm(a-b)>1 for a,b in zip(new,self.zones))
         if changed:
@@ -323,7 +351,7 @@ class Simulation:
             for v in self.fleet:
                 v.plan(new if new else None)
                 if v.warn:
-                    self.log(v.id, "Approaching risk area" + (" · Route changed" if v.normal != v.route else " · Monitoring"), "warn")
+                    self.log(v.id, "Approaching risk area" + (" · Route changed" if v.normal != v.route else " · No lower-exposure route"), "warn")
             self.log("Network", f"{len(new)} suspected zone(s) · {len(reports)} reports" if new else "Zones expired", "danger" if new else "ok")
         self.record()
 
@@ -352,6 +380,8 @@ class Simulation:
             vehicles=[v.output() for v in self.fleet],
             zone=None if self.zone is None else (self.zone / 150).tolist(),
             zones=[(z / 150).tolist() for z in self.zones],
+            zone_radius_m=RADIUS if self.streets else 285,
+            cluster_count=self.cluster_count,
             targets=self.targets,
             affected_ids=[v.id for v in self.fleet if self.affected(v.id)],
             events=self.events[:200],

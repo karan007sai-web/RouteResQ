@@ -24,3 +24,36 @@ class StreetTests(unittest.TestCase):
     def test_no_graph(self):
         with self.assertRaises(ValueError):
             Streets("test",(0,0),[(1,1,2,2)])
+
+class ZoneTests(unittest.TestCase):
+    def test_crossing_and_overlapping_buffers(self):
+        from streets import exposure, RADIUS
+        self.assertAlmostEqual(exposure((0,0),(1100,0),[(220,0),(230,0)]), 2*RADIUS+10)
+        self.assertEqual(exposure((0,0),(1100,0),[(200,RADIUS)]),0)
+
+    def test_detour_driven_and_cleared(self):
+        from simulation import StreetVehicle, FLEET
+        edges=[(0,0,1000,0),(0,0,0,250),(0,250,1000,250),(1000,250,1000,0)]
+        roads=Streets("test",(77,13),edges)
+        v=StreetVehicle(FLEET[0],roads,0)
+        v.goal=(1000,0)
+        v.plan([(220,0)])
+        self.assertTrue(v.detour)
+        self.assertEqual(v.route[1],(0,250))
+        v.advance([(220,0)])
+        self.assertGreater(v.truth[1],0)
+        self.assertTrue(v.output()["detour"])
+        v.plan(None)
+        self.assertFalse(v.detour)
+
+    def test_single_alert_and_expiry(self):
+        roads=Streets("test",(77,13),[(0,0,100,0),(100,0,300,0),(300,0,550,0)])
+        for mode in ("Jamming","Spoofing"):
+            sim=Simulation(1,roads)
+            sim.set_mode(mode)
+            sim.tick()
+            self.assertEqual(len(sim.zones),1)
+            self.assertFalse(sim.fleet[0].detour)
+            sim.set_mode("Normal")
+            for _ in range(36): sim.tick()
+            self.assertFalse(sim.zones)

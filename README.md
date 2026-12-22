@@ -106,3 +106,9 @@ World map starts in 2D. Choose a city to move the fleet, or pan to a neighborhoo
 The browser extracts road lines once per deployment from loaded OpenFreeMap transportation tiles (OpenStreetMap contributors, ODbL). Up to 2,400 segments around the camera center are sent to /api/streets. The server selects a connected component, simulates traffic and runs risk-weighted routing on it. The graph is undirected. Map tiles simplify geometry and omit some intersections, one-way restrictions and turn rules. Vehicles may share starts on sparse networks. This is a visual simulation, unsuitable for driving directions. Choose another neighborhood if roads are unavailable. The demo grid remains available via the map switch.
 
 Above ten vehicles, routine paths and labels are reduced. A single-pixel-ratio map and 2D default reduce graphics work. Performance depends on device and tile availability.
+
+### Street risk areas and detours
+
+Street mode draws a red 180 m demonstration buffer around each vehicle's estimated position when it first rejects GPS. The radius is illustrative. The simulated faults target vehicle IDs, so leaving a circle does not switch off a fault. Reports stay for 35 simulation seconds from first detection, or longer while recovery continues. DBSCAN separately counts corroborated clusters. Offline grid mode retains its original 285 m cluster model.
+
+Routing compares the length of each road inside the union of the buffers, then breaks ties by distance. Vehicles finish their current segment before taking a different branch. Orange dashes show the original route, green shows the chosen detour. When no route reduces exposure, the vehicle stays on its path. Surface road crossings are inferred from map geometry, excluding tagged bridges, tunnels, nonzero layers and major limited-access roads from extra junction splitting. This simulation cannot establish an actual interference footprint or legal driving directions.

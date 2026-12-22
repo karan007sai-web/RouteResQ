@@ -48,6 +48,8 @@ type Vehicle = {
   within_budget: boolean;
   latency: number | null;
   warn: boolean;
+  detour: boolean;
+  original?: number[][];
   trail: number[][];
   route: number[][];
   normal: number[][];
@@ -68,6 +70,8 @@ export type State = {
   vehicles: Vehicle[];
   zone: number[] | null;
   zones: number[][];
+  zone_radius_m: number;
+  cluster_count: number;
   targets: string[];
   affected_ids: string[];
   events: { t: number; source: string; message: string; level: string }[];
@@ -468,7 +472,7 @@ function App() {
                             }
                           >
                             <i />
-                            {v.dr ? "Recovery" : v.warn ? "At risk" : "Normal"}
+                            {v.detour ? "Detour" : v.dr ? "Recovery" : v.warn ? "At risk" : "Normal"}
                           </span>
                           <ChevronRight size={15} />
                         </button>
@@ -503,7 +507,7 @@ function App() {
                   </span>
                   <span>
                     <Route />
-                    Suspected zones <b>{s.zones.length}</b>
+                    Risk areas <b>{s.zones.length}</b> · Clusters <b>{s.cluster_count}</b>
                   </span>
                   <span>
                     <Satellite />
@@ -629,10 +633,10 @@ function App() {
                 Route comparison
               </div>
               <p>
-                {JSON.stringify(v.normal) !== JSON.stringify(v.route)
+                {v.detour
                   ? "Detour active · Lower weighted risk"
                   : v.warn
-                    ? "Near suspected zone · No lower-cost detour"
+                    ? "No lower-exposure route from the next junction"
                     : "Standard path selected"}
               </p>
               <dl>
