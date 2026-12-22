@@ -880,3 +880,23 @@ header { background:#09131f; border-color:#24404c }
 .fleet-config select {min-width:66px;color:#89ffe2;background:#0a1925}
 @media(max-width:1200px){.city .views,.city .maptitle{top:9px}.city .views{right:8px}.city .maptitle{left:8px}.city .legend{display:none}.dispatch{bottom:12px;left:8px}.real-map .zone{bottom:60px}.city .orbit{bottom:108px;right:10px}.flight-note{top:53px}}
 @media(prefers-reduced-motion:reduce){.marker,.real-map .marker{transition:none}.flow{animation:none}}
+
+.review-button,.scrub button { color:#7bf6dc; border:1px solid #28675f; background:#113636; padding:5px 10px; border-radius:7px; font-size:12px }
+.review-button:disabled { opacity:.48; cursor:default }
+.review-button:hover,.scrub button:hover {background:#19504b}
+.review .title time,.review .scrub time {color:#92eada;font-size:12px}
+.review .title>svg {color:#ffbb64}
+.scrub {display:flex;align-items:center;gap:14px;margin:12px 0}
+.scrub input {flex:1;accent-color:#48dec6;cursor:pointer}
+.scrub button {height:32px;width:32px}
+.review-map .marker {transition:none!important}
+.simulator[inert] .modes,.simulator[inert] .controls,.simulator[inert] .fleet-config {opacity:.55}
+.route-pair {display:grid; grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+.route-pair>div {background:#081522; border:1px solid #263d52;border-radius:10px;padding:13px; font-size:12px; color:#ffb564}
+.route-pair>div+div {color:#4de3bd}
+.route-pair strong {display:block;font-size:20px;color:#edf8ff; margin-top:6px;font-variant-numeric:tabular-nums}
+.route-meter {height:5px;background:#25374a;border-radius:4px;overflow:hidden;margin:10px 0}
+.route-meter>div {height:100%;background:currentColor}
+.route-summary small {font-size:12px;color:#aabfd4}
+.route-summary p b {color:#57ead0}
+@media(max-width:1050px){.timeline .score-link{display:none}.timeline .review-button{margin-left:auto}}

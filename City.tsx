@@ -238,7 +238,7 @@ function paint(
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, w, h);
 }
-export function City({ s, select, update }: { s: State; select: (i: number) => void; update:(s:State)=>void }) {
+export function City({ s, select, update, replay }: { replay:boolean; s: State; select: (i: number) => void; update:(s:State)=>void }) {
   const origin=useRef<Center>(s.center);
   const [loading,setLoading]=useState("");
   const [retry,setRetry]=useState(false);
@@ -519,7 +519,7 @@ export function City({ s, select, update }: { s: State; select: (i: number) => v
   },[following,focus,s.t,world]);
   const p = project?.p;
   return (
-    <section ref={root} className={"city panel " + (full ? "expanded " : "") + (s.vehicles.length>10 ? "dense " : "") + (world?"real-map":"")}>
+    <section ref={root} className={"city panel " + (replay?"review-map ":"") + (full ? "expanded " : "") + (s.vehicles.length>10 ? "dense " : "") + (world?"real-map":"")}>
       <div ref={host} className="absolute inset-0 cursor-grab" />
       <canvas
         ref={base}
@@ -575,7 +575,7 @@ export function City({ s, select, update }: { s: State; select: (i: number) => v
                     stroke="white"
                     opacity=".75"
                     strokeDasharray="4 29"
-                    className={s.paused ? "" : "flow"}
+                    className={s.paused || replay ? "" : "flow"}
                   />
                 </g>
               );
@@ -625,7 +625,7 @@ export function City({ s, select, update }: { s: State; select: (i: number) => v
       )}
       <div className="maptitle glass flex items-center gap-2">
         <MapPin size={15} />
-        <button onClick={()=>{setNotice(""); if(world) void useGrid(); else {saved.current=null;origin.current=cities.Bengaluru;setWorld(true);} setHelp(false);}} title="Switch basemap">{world ? "World map ▾" : "Demo grid ▾"}</button>
+        <button onClick={()=>{setNotice(""); if(world) void useGrid(); else {saved.current=null;origin.current=cities.Bengaluru;setWorld(true);} setHelp(false);}} disabled={replay} title="Switch basemap">{world ? "World map ▾" : "Demo grid ▾"}</button>
         {world && <button onClick={()=>setHelp(!help)} aria-expanded={help}>Fly controls</button>}
       </div>
       {world && <div className="flight-note glass">
@@ -637,14 +637,14 @@ export function City({ s, select, update }: { s: State; select: (i: number) => v
         <div className="zone glass">{s.zones.length} risk {s.zones.length===1?"area":"areas"} · {s.zone_radius_m} m radius · {s.vehicles.filter(v=>v.detour).length} detours</div>
       )}
       <div className="views glass flex">
-        {world && <select aria-label="Switch fleet city" disabled={!!loading} value={s.city && cities[s.city]?s.city:""} onChange={e=>void deploy(e.target.value,cities[e.target.value])}>
+        {world && <select aria-label="Switch fleet city" disabled={replay || !!loading} value={s.city && cities[s.city]?s.city:""} onChange={e=>void deploy(e.target.value,cities[e.target.value])}>
           <option value="" disabled>Choose city</option>
           {Object.keys(cities).map(city=><option key={city}>{city}</option>)}
         </select>}
         {["2D", "3D"].map((a, i) => (
           <button
             key={a}
-            disabled={!!loading} onClick={() => {follow(false);setDepth(!!i);}}
+            disabled={replay || !!loading} onClick={() => {follow(false);setDepth(!!i);}}
             className={depth === !!i ? "chosen" : ""}
           >
             {a}
@@ -652,7 +652,7 @@ export function City({ s, select, update }: { s: State; select: (i: number) => v
         ))}
       </div>
       {world && <div className="dispatch glass">
-        <button disabled={!!loading} onClick={()=>{
+        <button disabled={replay || !!loading} onClick={()=>{
           const pos=camera.current?.getCenter();
           if(pos) void deploy("Custom area",[pos.lng,pos.lat]);
         }}>{retry?"Retry here":"Move fleet here"}</button>

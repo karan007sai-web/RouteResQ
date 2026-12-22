@@ -179,6 +179,7 @@ class StreetVehicle(Vehicle):
         self.normal = self.streets.path(self.node, self.goal)
         self.route = self.normal[:]
         self.original = []
+        self.comparison = None
         self.detour = False
         self.warn = False
         if not zones:
@@ -189,7 +190,14 @@ class StreetVehicle(Vehicle):
         self.warn = bool(baseline or exposure(self.d.pos, self.node, zones))
         if baseline:
             alternative = self.streets.path(self.node, self.goal, zones)
-            if inside(alternative) + .01 < baseline:
+            remaining = inside(alternative)
+            def length(line):
+                return sum(math.dist(a,b) for a,b in zip(line,line[1:]))
+            self.comparison = {
+                "distance": [round(length(self.normal)), round(length(alternative))],
+                "exposure": [round(baseline, 1), round(remaining, 1)],
+            }
+            if remaining + .01 < baseline:
                 self.route = alternative
                 self.detour = True
                 self.original = self.normal[:]
@@ -229,6 +237,7 @@ class StreetVehicle(Vehicle):
     def output(self):
         out = super().output()
         out["detour"] = self.detour
+        out["comparison"] = self.comparison if self.detour else None
         out["original"] = [[x/150,y/150] for x,y in self.original]
         for key in ("trail","route","normal"):
             out[key] = [[x/150,y/150] for x,y in getattr(self,key)]

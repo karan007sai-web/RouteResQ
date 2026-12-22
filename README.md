@@ -112,3 +112,11 @@ Above ten vehicles, routine paths and labels are reduced. A single-pixel-ratio m
 Street mode draws a red 180 m demonstration buffer around each vehicle's estimated position when it first rejects GPS. The radius is illustrative. The simulated faults target vehicle IDs, so leaving a circle does not switch off a fault. Reports stay for 35 simulation seconds from first detection, or longer while recovery continues. DBSCAN separately counts corroborated clusters. Offline grid mode retains its original 285 m cluster model.
 
 Routing compares the length of each road inside the union of the buffers, then breaks ties by distance. Vehicles finish their current segment before taking a different branch. Orange dashes show the original route, green shows the chosen detour. When no route reduces exposure, the vehicle stays on its path. Surface road crossings are inferred from map geometry, excluding tagged bridges, tunnels, nonzero layers and major limited-access roads from extra junction splitting. This simulation cannot establish an actual interference footprint or legal driving directions.
+
+### Incident replay and route comparison
+
+Select Replay in the incident timeline to start three samples before the most recent recovery onset, or at the beginning of the available window. The current tab retains up to 30 simulated seconds in memory. Pause and drag the slider to review the fleet, the map and scores together. Back to live resumes this tab's polling. Another open tab may continue advancing the shared simulation. Reloading, resetting, switching cities or resizing the fleet clears the window.
+
+Select a vehicle on a street detour to compare both routes from the same decision junction. The distance inside risk areas counts overlapping buffers only once. The comparison stays fixed while the detour is active. Other vehicles display remaining route distances. No database or new dependency is required.
+
+Run the replay checks using Node 22.12+ with `node --experimental-strip-types test_replay.mjs`.

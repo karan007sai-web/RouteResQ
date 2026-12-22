@@ -1,3 +1,4 @@
+import { record, incidentStart } from "./replay";
 import React, { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { motion, AnimatePresence } from "framer-motion";
@@ -49,6 +50,7 @@ type Vehicle = {
   latency: number | null;
   warn: boolean;
   detour: boolean;
+  comparison?: {distance:number[]; exposure:number[]}|null;
   original?: number[][];
   trail: number[][];
   route: number[][];
@@ -131,16 +133,61 @@ function Plot({ s, field }: { s: State; field: number }) {
   );
 }
 
+function RouteComparison({v}:{v:Vehicle}) {
+  const decision=v.comparison;
+  const distances=decision?.distance??v.distances;
+  const peak=Math.max(...distances,1);
+  return <div className="route-summary">
+    <small>{decision?"At the rerouting junction":"Remaining distance"}</small>
+    <div className="route-pair">
+      {distances.map((distance,i)=><div key={i}>
+        <span>{i ? "Risk-aware" : "Shortest"}</span>
+        <strong>{distance.toLocaleString()} m</strong>
+        <div className="route-meter"><div style={{width:100*distance/peak+"%"}}/></div>
+        {decision && <small>{decision.exposure[i]} m in risk areas</small>}
+      </div>)}
+    </div>
+    {decision && <p><b>{(decision.exposure[0]-decision.exposure[1]).toFixed(1)} m</b> less travel inside risk areas · {distances[1]-distances[0]} m extra</p>}
+  </div>;
+}
+
 function App() {
-  const [s, set] = useState<State>(),
+  const frames=React.useRef<State[]>([]);
+  const reviewing=React.useRef(false);
+  const [index, seek]=useState<number|null>(null);
+  const [playing,play]=useState(false);
+  const [live, setLive] = useState<State>(),
     [page, show] = useState(0),
     [selected, select] = useState(-1),
     [failed, fail] = useState(false),
     [configBusy, setConfigBusy] = useState(false);
+  const replay=index!==null;
+  const s=replay ? frames.current[index] : live;
+  function set(next:State,restart=false) {
+    if(reviewing.current) return;
+    record(frames.current,next,restart);
+    setLive(next);
+  }
+  function exitReview(){
+    reviewing.current=false;
+    play(false);
+    seek(null);
+  }
+  function review(){
+    reviewing.current=true;
+    seek(incidentStart(frames.current));
+    play(true);
+  }
+  useEffect(()=>{
+    if(!playing || index===null) return;
+    if(index>=frames.current.length-1) { play(false);return; }
+    const timer=window.setTimeout(()=>seek(index+1),1000);
+    return ()=>clearTimeout(timer);
+  },[index,playing]);
   useEffect(() => {
     let busy = false;
     function poll() {
-      if (!busy) {
+      if (!busy && !reviewing.current) {
         busy = true;
         send(document.hidden ? "state" : "tick").finally(() => (busy = false));
       }
@@ -164,7 +211,7 @@ function App() {
         ...(config ? {headers: {"Content-Type": "application/json"}, body: JSON.stringify(config)} : {}),
       });
       if (!r.ok) throw Error();
-      set(await r.json());
+      set(await r.json(),action==="reset");
       fail(false);
     } catch {
       fail(true);
@@ -264,7 +311,7 @@ function App() {
             <button
               key={i}
               className={page === i ? "active" : ""}
-              onClick={() => show(i)}
+              onClick={() => {exitReview();show(i)}}
             >
               <Icon size={16} />
               {pages[i]}
@@ -274,7 +321,7 @@ function App() {
         <div className="ml-auto flex items-center gap-5">
           <span className="synthetic">
             <FlaskConical size={14} />
-            Simulated fleet
+            {replay ? "Replay · "+clock(s.t) : "Simulated fleet"}
           </span>
           <time>
             <Clock3 size={15} />
@@ -355,34 +402,47 @@ function App() {
             {page === 0 ? (
               <>
                 <div className="left">
-                  <City s={s} select={select} update={set} />
+                  <City s={s} select={select} replay={replay} update={next=>{exitReview();set(next,true)}} />
                   <section className="panel timeline">
-                    <button className="score-link" onClick={()=>show(1)}>Detection F1 · {pct(s.detection.Overall.f1)}</button>
-                    <div className="title">
-                      <History />
-                      Incident timeline
-                      <button
-                        className="ml-auto textlink"
-                        onClick={() => show(2)}
-                      >
-                        View all <ArrowUpRight size={14} />
-                      </button>
-                    </div>
-                    {events(3)}
+                    {index!==null ? <div className="review">
+                      <div className="title"><History/>Incident replay
+                        <time>{clock(s.t)}</time>
+                        <button className="textlink ml-auto" onClick={exitReview}>Back to live</button>
+                      </div>
+                      <div className="scrub">
+                        <button aria-label={playing?"Pause replay":"Play replay"} onClick={()=>{
+                          if(index===frames.current.length-1) seek(0);
+                          play(!playing);
+                        }}>{playing?<Pause size={16}/>:<Play size={16}/>}</button>
+                        <input aria-label="Replay time" aria-valuetext={clock(s.t)} type="range" min={0} max={frames.current.length-1} value={index} onChange={e=>{play(false);seek(Number(e.target.value))}}/>
+                        <time>{clock(frames.current.at(-1)!.t)}</time>
+                      </div>
+                      {events(1)}
+                    </div> : <>
+                      <div className="title">
+                        <History /> Incident timeline
+                        <button className="score-link ml-auto" onClick={()=>show(1)}>F1 {pct(s.detection.Overall.f1)}</button>
+                        <button className="review-button" disabled={frames.current.length<2 || configBusy} onClick={review} title="Review up to 30 seconds of this drive">
+                          <Play size={13}/> Replay
+                        </button>
+                        <button className="textlink" onClick={()=>show(2)}>View all <ArrowUpRight size={14}/></button>
+                      </div>
+                      {events(3)}
+                    </>}
                   </section>
                 </div>
                 <aside>
-                  <section className="panel simulator">
+                  <section className="panel simulator" inert={replay}>
                     <div className="title">
                       <SlidersHorizontal />
                       Attack simulator
                       <span
                         className={
-                          "ml-auto live " + (s.paused ? "amber" : "ok")
+                          "ml-auto live " + (replay || s.paused ? "amber" : "ok")
                         }
                       >
                         <i />
-                        {s.paused ? "Paused" : "Live"}
+                        {replay ? "Replay" : s.paused ? "Paused" : "Live"}
                       </span>
                     </div>
                     <div className="modes">
@@ -591,7 +651,7 @@ function App() {
             >
               <div className="title">
                 <Signal />
-                {v.id} · Live telemetry
+                {v.id} · {replay ? "Replay" : "Live telemetry"}
                 <button
                   className="ml-auto"
                   aria-label="Close"
@@ -634,21 +694,12 @@ function App() {
               </div>
               <p>
                 {v.detour
-                  ? "Detour active · Lower weighted risk"
+                  ? "Detour active · Reduced exposure"
                   : v.warn
                     ? "No lower-exposure route from the next junction"
                     : "Standard path selected"}
               </p>
-              <dl>
-                <div>
-                  <dt>Shortest path</dt>
-                  <dd>{v.distances[0]} m</dd>
-                </div>
-                <div>
-                  <dt>Risk-aware path</dt>
-                  <dd>{v.distances[1]} m</dd>
-                </div>
-              </dl>
+              <RouteComparison v={v}/>
             </motion.section>
           </motion.div>
         )}
