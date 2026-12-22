@@ -71,7 +71,7 @@ async def grid():
     return sim.state()
 
 @app.post("/api/{action}")
-async def command(action: Literal["Normal","Spoofing","Jamming","Meaconing","pause","resume","reset","tick"]):
+async def command(action: Literal["Normal","Spoofing","Jamming","NaturalLoss","pause","resume","reset","tick"]):
     global sim
     if action == "reset":
         size, targets = len(sim.fleet), sim.targets

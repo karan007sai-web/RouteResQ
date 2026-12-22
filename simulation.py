@@ -108,14 +108,17 @@ class Vehicle:
         gps = self.truth + np.array([0.6 * np.sin(t), 0.5 * np.cos(t)])
         if attack == "Spoofing":
             gps += np.array([330.0, -215.0])
-        missing = attack == "Jamming"
+        # Only synthetic GPS observations change. Motion sensors stay independent.
+        if attack == "Buildings":
+            gps += np.array([17 * np.cos(t), 14 * np.sin(t)])
+        missing = attack in ("Jamming", "Tunnel")
         streets = self.d.streets
         lng, lat = streets.center if streets else (77.59,12.97)
         scale = streets.scale if streets else 108500
         self.row = dict(
             vehicle_id=self.id,
             timestamp=t,
-            gps_timestamp=None if missing else t - (0.75 if attack == "Meaconing" else 0),
+            gps_timestamp=None if missing else t,
             latitude=None if missing else lat + gps[1] / 111000,
             longitude=None if missing else lng + gps[0] / scale,
             speed=sensor,
@@ -291,7 +294,7 @@ class Simulation:
         self.onset = self.t
         self.log(
             "Simulator",
-            mode + " navigation" if mode == "Normal" else ("Time / Meaconing enabled" if mode == "Meaconing" else mode + " enabled"),
+            mode + " navigation" if mode == "Normal" else ("Environmental signal loss enabled" if mode == "NaturalLoss" else mode + " enabled"),
             "info",
         )
 
@@ -303,7 +306,17 @@ class Simulation:
         self.onset = self.t
         self.log("Simulator", f"{len(ids)} synthetic targets configured", "info")
 
+    def environment(self, vehicle_id):
+        if self.mode != "NaturalLoss" or vehicle_id not in self.targets:
+            return None
+        elapsed = self.t - self.onset - (1 if vehicle_id == self.targets[0] else 3)
+        if 0 <= elapsed < 12:
+            return "Tunnel" if 3 <= elapsed < 9 else "Buildings"
+        return None
+
     def affected(self, vehicle_id):
+        if self.mode == "NaturalLoss":
+            return self.environment(vehicle_id) is not None
         if self.mode == "Normal" or vehicle_id not in self.targets:
             return False
         return self.t-self.onset >= (1 if vehicle_id == self.targets[0] else 3)
@@ -312,16 +325,22 @@ class Simulation:
         if self.paused:
             return
         self.t += 1
+        if self.mode == "NaturalLoss" and self.targets and self.t-self.onset > (14 if len(self.targets)>1 else 12):
+            self.log("Simulator", "Clear sky · Checking GPS fixes", "info")
+            self.set_mode("Normal")
         for v in self.fleet:
             before = v.warn
             v.advance(self.zones if self.zones else None)
             if v.warn and not before:
-                self.log(v.id, "Approaching suspected interference", "warn")
+                self.log(v.id, "Approaching weak GPS coverage", "warn")
             was = v.d.bad
             affected = self.affected(v.id)
             second = v.id in self.targets[1:]
             attack = self.mode if affected else "Normal"
-            v.measure(self.t, attack)
+            stage = self.environment(v.id)
+            if stage and v.id == self.targets[0] and self.t-self.onset in (1,4,10):
+                self.log("Simulator", "Tunnel · GPS blocked" if stage == "Tunnel" else "Tall buildings · GPS reflections", "info")
+            v.measure(self.t, stage or attack)
             self.metrics.observe(attack, v.d.score < 60)
             if v.d.bad and not was:
                 v.latency = max(1, self.t - self.onset - (2 if second else 0)) if affected else None
@@ -385,6 +404,7 @@ class Simulation:
             city=self.streets.city if self.streets else None,
             center=self.streets.center if self.streets else [77.59,12.97],
             mode=self.mode,
+            environments={v.id: stage for v in self.fleet if (stage := self.environment(v.id))},
             detection=self.metrics.snapshot(),
             paused=self.paused,
             vehicles=[v.output() for v in self.fleet],

@@ -9,6 +9,7 @@ import {
   Van,
   Radio,
   RadioTower,
+  Building2,
   SatelliteDish,
   TriangleAlert,
   ScanLine,
@@ -68,6 +69,7 @@ export type State = {
   detection: Record<string,Score>;
   t: number;
   mode: string;
+  environments: Record<string, string>;
   paused: boolean;
   vehicles: Vehicle[];
   zone: number[] | null;
@@ -435,7 +437,7 @@ function App() {
                   <section className="panel simulator" inert={replay}>
                     <div className="title">
                       <SlidersHorizontal />
-                      Attack simulator
+                      GNSS Scenario Simulator
                       <span
                         className={
                           "ml-auto live " + (replay || s.paused ? "amber" : "ok")
@@ -446,9 +448,9 @@ function App() {
                       </span>
                     </div>
                     <div className="modes">
-                      {[Navigation, SatelliteDish, RadioTower, Clock3].map(
+                      {[Navigation, SatelliteDish, RadioTower, Building2].map(
                         (Icon, i) => {
-                          const mode = ["Normal", "Spoofing", "Jamming", "Meaconing"][i];
+                          const mode = ["Normal", "Spoofing", "Jamming", "NaturalLoss"][i];
                           return (
                             <button
                               key={i}
@@ -456,6 +458,7 @@ function App() {
                                 ["ok", "amber", "danger", "purple"][i] +
                                 (s.mode === mode ? " on" : "")
                               }
+                              title={mode === "NaturalLoss" ? "Environmental signal loss from tall buildings and tunnels" : undefined}
                               aria-pressed={s.mode === mode}
                               onClick={() => send(mode)}
                             >
@@ -465,7 +468,7 @@ function App() {
                                   "Normal navigation",
                                   "GPS spoofing",
                                   "GPS jamming",
-                                  "Time / Meaconing",
+                                  "Natural loss",
                                 ][i]
                               }
                               <span className="ml-auto">
@@ -481,13 +484,13 @@ function App() {
                         {Array.from({length:25},(_,i)=><option key={i+1}>{i+1}</option>)}
                       </select></label>
                       <small>Changing fleet size starts a new normal drive.</small>
-                      <label>Attack count <select aria-label="Attack count" value={s.targets.length} disabled={configBusy} onChange={e=>send("configure",{attack_count:Number(e.target.value)})}>
+                      <label>Affected vehicles <select aria-label="Affected vehicles" value={s.targets.length} disabled={configBusy} onChange={e=>send("configure",{attack_count:Number(e.target.value)})}>
                         {Array.from({length:s.vehicles.length+1},(_,i)=><option key={i}>{i}</option>)}
                       </select></label>
-                      <details><summary>Individual targets · {s.targets.length} selected</summary>
+                      <details><summary>Choose vehicles · {s.targets.length} selected</summary>
                         <div className="target-list">{s.vehicles.map(v=><label key={v.id}><input type="checkbox" disabled={configBusy} checked={s.targets.includes(v.id)} onChange={e=>send("configure",{target_ids:e.target.checked?[...s.targets,v.id]:s.targets.filter(id=>id!==v.id)})}/>{v.id}</label>)}</div>
                       </details>
-                      <small>{s.affected_ids.length} currently affected · {s.mode === "Meaconing" ? "Synthetic GPS clock 750 ms behind" : "synthetic faults only"}</small>
+                      <small>{s.affected_ids.length} currently affected · {s.mode === "NaturalLoss" ? (Object.keys(s.environments).length ? [...new Set(Object.values(s.environments))].map(x=>x==="Tunnel"?"Tunnel blackout":"Building reflections").join(" / ") : "Tall buildings and tunnel") : "synthetic faults only"}</small>
                     </div>
                     <div className="controls flex gap-2">
                       <button
@@ -578,7 +581,7 @@ function App() {
                 </div>
                 <div className="scores">
                   {Object.entries(s.detection).map(([name,d])=><article key={name}>
-                    <b>{name === "Meaconing" ? "Time / Meaconing" : name} F1</b><strong>{pct(d.f1)}</strong>
+                    <b>{name === "NaturalLoss" ? "Natural loss" : name} F1</b><strong>{pct(d.f1)}</strong>
                     <div>Precision {pct(d.precision)} · Recall {pct(d.recall)}</div>
                     <small>TP {d.tp} · FP {d.fp} · FN {d.fn} · TN {d.tn}</small>
                   </article>)}
@@ -676,8 +679,7 @@ function App() {
                   "Position budget": v.within_budget ? "Within demo budget" : "Beyond demo budget",
                   "Last detection latency":
                     v.latency === null ? "—" : v.latency + " s",
-                  "GPS clock offset": v.row.gps_timestamp == null ? "No time fix" :
-                    Math.round((v.row.gps_timestamp - Number(v.row.timestamp)) * 1000) + " ms",
+                  ...(s.environments[v.id] ? {"Simulated surroundings": s.environments[v.id] === "Tunnel" ? "Tunnel · GPS blocked" : "Tall buildings · Reflections"} : {}),
                   "GPS latitude": v.row.latitude?.toFixed(6) ?? "No signal",
                   "GPS longitude": v.row.longitude?.toFixed(6) ?? "No signal",
                   "Acceleration X, Y, Z":
