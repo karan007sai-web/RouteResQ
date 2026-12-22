@@ -69,3 +69,30 @@ Open http://localhost:5173. Vite proxies /api to 127.0.0.1:8000. Run npm run bui
 - Ambulances have a white roof and medical cross, trucks have ribbed cargo boxes, and the van has a purple body. Click any vehicle or fleet entry for telemetry. Red indicates motion-based recovery.
 - Bengaluru area names are illustrative labels on the synthetic grid. Their positions and boundaries are fictional. Labels near a vehicle may hide to keep the vehicle visible.
 - Open Analytics to compare the last 50 samples of fleet GPS trust and maximum uncertainty. The equation uses the five latest GPS scores. The individual charts below show up to 40 samples per vehicle. A fleet score of 60% can mean three trusted readings and two rejected ones. It does not measure detection accuracy.
+
+## Position availability and reproducible benchmark
+
+GPS trust remains the average consistency score of all five raw GPS signals.
+Do not raise it artificially when fixes are missing or inconsistent. The new
+**Position availability** tile is the percentage of fleet vehicles whose
+modelled position uncertainty is at most the demo budget of 10 m. During a
+short attack it can remain at 100% while GPS trust drops to 60%; longer
+dead-reckoning intervals exceed the budget and reduce availability. The
+10 m threshold is an illustrative design decision, not a safety certification
+or a probability of correct navigation.
+
+Run `python benchmark.py` to evaluate 48 reproducible scenarios (six
+attack onset times, two attack types, four durations: 5/10/20/60 ticks),
+plus 1,000 normal ticks. The evaluator compares the detector's per-fix
+decision (score below 60) to synthetic labels held outside the detector.
+It also measures recovery after three normal ticks and ground-truth position
+error during attacks. See `benchmark-results.json` for the recorded run:
+10,700 evaluated readings, 2,184 true positives, 8,516 true negatives,
+zero false positives and false negatives, and recovery within three ticks
+in all 48 scenarios. These tests cover only the existing deterministic
+large spoof offset and missing-fix patterns; they do not establish
+performance on gradual spoofing, variable sensor bias, multipath, real
+urban driving or the future real dataset. The detection rules themselves
+are unchanged. To improve robustness, independently validate future
+telemetry, then compare a motion-sensor Kalman filter and baseline detector
+on held-out drives before adopting new thresholds.

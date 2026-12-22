@@ -45,6 +45,23 @@ class Tests(unittest.TestCase):
                 s.tick()
             self.assertIsNone(s.zone)
 
+    def test_position_availability(self):
+        s = Simulation()
+        self.assertEqual(s.stats[-1][4], 100)
+        s.set_mode("Jamming")
+        for _ in range(5):
+            s.tick()
+        self.assertEqual(s.stats[-1][0], 60)
+        self.assertEqual(s.stats[-1][4], 100)
+        for _ in range(55):
+            s.tick()
+        self.assertEqual(s.stats[-1][4], 60)
+        s.set_mode("Normal")
+        for _ in range(3):
+            s.tick()
+        self.assertEqual(s.stats[-1][0], 100)
+        self.assertEqual(s.stats[-1][4], 100)
+
     def test_weighted_path(self):
         a, b = (-3, 0), (2, 0)
         direct = path(a, b)

@@ -2,6 +2,9 @@ import heapq
 import numpy as np
 from detector import Detector
 
+# Demo operating budget, not a field-certified accuracy threshold.
+POSITION_BUDGET_M = 10.0
+
 # Grid coordinates in 150 m blocks. Travelling vehicles visit alternating terminals.
 FLEET = [
     ("AMB-01", (-6, -1), (5, 0), (-1, 0), 12),
@@ -128,6 +131,7 @@ class Vehicle:
             dr=d.bad,
             good=d.good,
             error=round(d.radius, 1),
+            within_budget=d.radius <= POSITION_BUDGET_M,
             latency=self.latency,
             warn=self.warn,
             trail=self.trail,
@@ -259,6 +263,7 @@ class Simulation:
                     sum(v.d.bad for v in self.fleet),
                     max(v.d.radius for v in self.fleet),
                     sum(v.previous for v in self.fleet) * 0.72,
+                    round(100 * sum(v.d.radius <= POSITION_BUDGET_M for v in self.fleet) / len(self.fleet)),
                 ]
             ]
         )[-50:]
@@ -272,4 +277,5 @@ class Simulation:
             zone=None if self.zone is None else list(self.zone / 150),
             events=self.events[:200],
             stats=self.stats,
+            position_budget_m=POSITION_BUDGET_M,
         )

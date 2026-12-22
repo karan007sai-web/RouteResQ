@@ -812,3 +812,17 @@ dt {
   }
 }
 .city .cursor-grab {position:absolute;inset:0;width:100%;height:100%;}
+
+/* Distinguish navigation availability from GPS trust without hiding the signal score. */
+.metrics-five .metric { min-width: 0; padding-inline: 1vw; }
+.metrics-five .metric label { font-size: 12px; }
+.metrics-five .metric > svg { width: 48px; min-width: 36px; }
+@media (max-width: 1220px) {
+  .metrics-five .metric > svg, .metrics-five .metric .radar, .metrics-five .metric .bars { display: none; }
+}
+@media (max-width: 980px) {
+  .metrics-five .metric label { font-size: 11px; }
+  .metrics-five .metric .status { display: none; }
+}
+
+.position-budget { display: block; font-size: 10px; color: var(--muted); margin-top: 2px; }

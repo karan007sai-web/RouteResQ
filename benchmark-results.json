@@ -1,0 +1,15 @@
+{
+  "data": "Synthetic scenarios only",
+  "scenarios": 48,
+  "true_positives": 2184,
+  "true_negatives": 8516,
+  "false_positives": 0,
+  "false_negatives": 0,
+  "accuracy_pct": 100.0,
+  "detection_recall_pct": 100.0,
+  "detection_precision_pct": 100.0,
+  "recovery_within_three_ticks": 48,
+  "max_detection_latency_s": 1,
+  "max_position_error_m": 0.836,
+  "limitation": "Fixed synthetic spoof offsets and dropped fixes; not a field validation."
+}

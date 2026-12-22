@@ -45,6 +45,7 @@ type Vehicle = {
   dr: boolean;
   good: number;
   error: number;
+  within_budget: boolean;
   latency: number | null;
   warn: boolean;
   trail: number[][];
@@ -62,6 +63,7 @@ export type State = {
   zone: number[] | null;
   events: { t: number; source: string; message: string; level: string }[];
   stats: number[][];
+  position_budget_m: number;
 };
 const clock = (t: number) =>
   [Math.floor(t / 3600), Math.floor(t / 60) % 60, t % 60]
@@ -71,9 +73,10 @@ const icons = [Ambulance, Truck, Ambulance, Truck, Van];
 const pages = ["Live map", "Analytics", "Incident log"];
 function Plot({ s, field }: { s: State; field: number }) {
   const values = s.stats.map((row) => row[field]);
-  const peak = field === 0 ? 100 : Math.max(5, Math.ceil(Math.max(...values)));
-  const fmt = (n: number) => (field === 0 ? n + "%" : n.toFixed(1) + " m");
-  const color = field === 0 ? "#35e3b1" : "#ba95ff";
+  const percentage = field === 0 || field === 4;
+  const peak = percentage ? 100 : Math.max(5, Math.ceil(Math.max(...values)));
+  const fmt = (n: number) => (percentage ? n + "%" : n.toFixed(1) + " m");
+  const color = field === 0 ? "#35e3b1" : field === 4 ? "#4bd7ff" : "#ba95ff";
   const points = values.map((n, i) => [
     490 - (values.length - 1 - i) * 10,
     84 - (80 * n) / peak,
@@ -81,7 +84,7 @@ function Plot({ s, field }: { s: State; field: number }) {
   return (
     <div className="plot">
       <strong style={{ color }}>{fmt(values.at(-1)!)}</strong>
-      {field === 0 ? "Fleet GPS trust" : "Maximum uncertainty"}
+      {field === 0 ? "Fleet GPS trust" : field === 4 ? "Position availability" : "Maximum uncertainty"}
       <svg viewBox="0 0 500 90" preserveAspectRatio="none">
         {[4, 44, 84].map((y) => (
           <path
@@ -159,7 +162,7 @@ function App() {
           : "Connecting to simulation…"}
       </main>
     );
-  const [trust, incidents, error] = s.stats.at(-1)!;
+  const [trust, incidents, error, , availability] = s.stats.at(-1)!;
   const v = s.vehicles[selected];
   const latency = s.vehicles.map((v) => v.latency).filter((n) => n != null);
   const events = (limit: number) => (
@@ -182,6 +185,14 @@ function App() {
       icon: ShieldCheck,
       tone: trust < 80 ? "danger" : "ok",
       note: incidents ? "Checking signals" : "Stable",
+    },
+    {
+      name: "Position availability",
+      value: availability,
+      unit: "%",
+      icon: Navigation,
+      tone: availability === 100 ? "ok" : "amber",
+      note: "Estimated radius ≤ " + s.position_budget_m + " m",
     },
     {
       name: "Vehicles online",
@@ -261,9 +272,9 @@ function App() {
         </div>
       )}
       <main className="workspace">
-        <div className="metrics grid grid-cols-4">
+        <div className="metrics metrics-five grid grid-cols-5">
           {metrics.map(({ name, value, unit, icon: Icon, tone, note }, i) => (
-            <article className={"panel metric " + tone} key={name}>
+            <article className={"panel metric " + tone} key={name} title={note}>
               <div>
                 <label>
                   <Icon size={17} />
@@ -273,8 +284,9 @@ function App() {
                   <b>{value}</b>
                   <em>{unit}</em>
                 </div>
+                {i === 1 && <small className="position-budget">≤ {s.position_budget_m} m estimated</small>}
               </div>
-              {i === 0 ? (
+              {i === 0 || i === 1 ? (
                 <svg width="62" height="62" viewBox="0 0 64 64">
                   <circle
                     cx="32"
@@ -292,18 +304,18 @@ function App() {
                     strokeWidth="5"
                     strokeLinecap="round"
                     fill="none"
-                    strokeDasharray={trust * 1.634 + " 164"}
+                    strokeDasharray={(i === 0 ? trust : availability) * 1.634 + " 164"}
                     transform="rotate(-90 32 32)"
                   />
-                  <ShieldCheck x="19" y="19" width="26" height="26" />
+                  <Icon x="19" y="19" width="26" height="26" />
                 </svg>
-              ) : i === 1 ? (
+              ) : i === 2 ? (
                 <div className="bars">
                   {s.vehicles.map((v) => (
                     <i key={v.id} style={{ height: 8 + v.speed * 0.52 }} />
                   ))}
                 </div>
-              ) : i === 2 ? (
+              ) : i === 3 ? (
                 <span className={"status " + (incidents ? "danger" : "ok")}>
                   <i />
                   {note}
@@ -474,6 +486,7 @@ function App() {
                 </div>
                 <div className="charts">
                   <Plot s={s} field={0} />
+                  <Plot s={s} field={4} />
                   <Plot s={s} field={2} />
                 </div>
                 <p>
@@ -483,6 +496,7 @@ function App() {
                   current GPS consistency. Vehicles in recovery use motion
                   sensors.
                 </p>
+                <p>Position availability = {availability}% of fleet estimates within the demo uncertainty budget of {s.position_budget_m} m. A 100% reading means all five vehicles satisfy that modelled budget, not 100% positional accuracy. It declines as dead-reckoning uncertainty grows.</p>
                 <p>Vehicle trust history · Last 40 samples</p>
                 {s.vehicles.map((v, i) => (
                   <button
@@ -558,6 +572,7 @@ function App() {
                   "Independent speed": v.speed + " km/h",
                   Heading: v.heading + "°",
                   "Estimated uncertainty": "± " + v.error + " m",
+                  "Position budget": v.within_budget ? "Within demo budget" : "Beyond demo budget",
                   "Last detection latency":
                     v.latency === null ? "—" : v.latency + " s",
                   "GPS latitude": v.row.latitude?.toFixed(6) ?? "No signal",
