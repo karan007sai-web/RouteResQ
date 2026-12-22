@@ -56,7 +56,10 @@ type Vehicle = {
   row: Record<string, number | null>;
   ml_score: number | null;
 };
+type Score = { f1: number|null; precision:number|null; recall:number|null; tp:number; fp:number; fn:number; tn:number };
+const pct = (value:number|null) => value===null ? "—" : (100*value).toFixed(1)+"%";
 export type State = {
+  detection: Record<string,Score>;
   t: number;
   mode: string;
   paused: boolean;
@@ -348,6 +351,7 @@ function App() {
                 <div className="left">
                   <City s={s} select={select} />
                   <section className="panel timeline">
+                    <button className="score-link" onClick={()=>show(1)}>Detection F1 · {pct(s.detection.Overall.f1)}</button>
                     <div className="title">
                       <History />
                       Incident timeline
@@ -504,6 +508,14 @@ function App() {
                     Dead reckoning <b>{incidents} / {s.vehicles.length}</b>
                   </span>
                 </div>
+                <div className="scores">
+                  {Object.entries(s.detection).map(([name,d])=><article key={name}>
+                    <b>{name} F1</b><strong>{pct(d.f1)}</strong>
+                    <div>Precision {pct(d.precision)} · Recall {pct(d.recall)}</div>
+                    <small>TP {d.tp} · FP {d.fp} · FN {d.fn} · TN {d.tn}</small>
+                  </article>)}
+                </div>
+                <p>Synthetic observations since reset. Each fault is compared with all normal readings. A dash means no positive samples yet or an undefined ratio.</p>
                 <div className="charts">
                   <Plot s={s} field={0} />
                   <Plot s={s} field={4} />

@@ -4,7 +4,7 @@ A selection-round demo of 1–25 simulated vehicles responding to inconsistent o
 
 ## Run the bundled demo
 
-Extract the entire archive first. The compiled React site is in dist. Python 3.12 is recommended. You need internet for the first dependency installation. After that the demo uses local resources.
+Extract the entire archive first. The compiled React site is in dist. Python 3.12 is recommended. You need internet for the first dependency installation. World map mode streams OpenFreeMap tiles. Demo grid mode uses local resources.
 
 **Windows 11** — Open https://routeresq-c11k.onrender.com in one browser tab.
 ## 90-second judging demo
@@ -23,7 +23,7 @@ A mode chosen during pause takes effect on the next tick. Choose attack count or
 
 ## How the prototype works
 
-- **Frontend** — main.tsx uses React, TypeScript, Tailwind CSS and Framer Motion. City.tsx uses the MapLibre GL JS camera for projection and interaction. A seeded canvas layer draws the pitched city and is cached between camera changes. SVG paths and CSS interpolation move the fleet. Select 2D for flat roads. A canvas projection supports dragging and zoom buttons without WebGL2. No tile service, token or external font host is needed.
+- **Frontend** — main.tsx uses React, TypeScript, Tailwind CSS and Framer Motion. City.tsx uses the MapLibre GL JS camera for projection and interaction. A seeded canvas layer draws the pitched city and is cached between camera changes. SVG paths and CSS interpolation move the fleet. Select 2D for flat roads. A canvas projection supports dragging and zoom buttons without WebGL2. The offline demo grid needs no tile service.
 - **Simulation** — fictional 150 m grid with up to 25 vehicles. Synthetic GPS faults modify only simulated observations. The simulator owns truth and attack configuration; the detector receives sensor rows only.
 - **Trust and EKF** — three-state position/heading filter uses independent speed, heading, and gyro Z, with nonlinear motion prediction, a Jacobian covariance update and gated GPS correction. The 32-tree Isolation Forest is fitted once on seeded synthetic clean residuals; its decision score supplements a physical innovation gate. Missing fixes are rejected directly.
 - **Recovery** — three consistent fixes restore GPS correction. Uncertainty is a modelled covariance radius, not measured accuracy; the nearest heading-compatible fictional road segment is used only within 18 m, without reducing covariance. Accelerometer samples are logged, not fused.
@@ -90,3 +90,11 @@ POST /api/configure with JSON such as {"fleet_size": 25, "attack_count": 5} or {
 
 All scenarios are software-only and do not transmit RF signals or access actual vehicles.
 
+
+## World map and live detection scores
+
+The World map uses OpenFreeMap Liberty with OpenStreetMap data and MapLibre attribution. A network connection and WebGL2 are needed. Use the top-left map switch for the offline fictional grid. If startup times out or WebGL is unavailable, the dashboard returns to the grid. Map label density and building footprints depend on coverage and zoom. Extruded building heights can be approximations.
+
+Click the map, then use WASD to move, Q/E for bearing, R/F for altitude via zoom, I/K for tilt in 3D and Shift for faster motion. Right-drag rotates and tilts. Fly to a preset city or explore manually. Recenter returns to the simulated Bengaluru fleet. The routes remain synthetic and are not snapped to real streets. The overlay hides below zoom 12 or when the simulation center leaves the viewport.
+
+Analytics shows cumulative per-observation F1, precision, recall and confusion counts for this drive. Each mode compares its own injected faults against all clean observations and excludes the other fault. The overall result counts clean readings once. The evaluation module sees fault labels only after inference. A score below 60 is a rejection. F1 is 2TP/(2TP+FP+FN) and remains blank until a positive example occurs. Pause stops sampling. Reset or resize starts a new evaluation. These are synthetic detector scores, not real-world validation or an Isolation Forest-only evaluation.
