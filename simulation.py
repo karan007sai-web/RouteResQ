@@ -131,7 +131,7 @@ class Vehicle:
             dr=d.bad,
             good=d.good,
             error=round(d.radius, 1),
-            within_budget=d.radius <= POSITION_BUDGET_M,
+            within_budget=bool(d.radius <= POSITION_BUDGET_M),
             latency=self.latency,
             warn=self.warn,
             trail=self.trail,

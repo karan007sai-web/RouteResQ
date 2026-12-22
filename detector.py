@@ -59,7 +59,7 @@ class Detector:
                 self.bad = False
         if self.bad:
             self.pos = prediction
-            self.radius += 0.45 * dt + 0.02 * step
+            self.radius = float(self.radius + 0.45 * dt + 0.02 * step)
         else:
             self.pos = fix
             self.radius = 3.0

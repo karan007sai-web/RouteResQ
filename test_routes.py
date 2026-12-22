@@ -1,4 +1,6 @@
 import unittest
+import json
+from fastapi.encoders import jsonable_encoder
 from tempfile import TemporaryDirectory
 from pathlib import Path
 from simulation import Simulation, norm, path, point
@@ -61,6 +63,22 @@ class Tests(unittest.TestCase):
             s.tick()
         self.assertEqual(s.stats[-1][0], 100)
         self.assertEqual(s.stats[-1][4], 100)
+
+    def test_attack_state_serialization(self):
+        # Regression: dead reckoning once returned numpy.bool_, causing
+        # FastAPI to fail while encoding state and disconnect the dashboard.
+        for mode in ("Spoofing", "Jamming"):
+            s = Simulation()
+            for action, count in (("Normal", 10), (mode, 60), ("Normal", 5)):
+                s.set_mode(action)
+                for _ in range(count):
+                    s.tick()
+                    encoded = jsonable_encoder(s.state())
+                    state = json.loads(json.dumps(encoded, allow_nan=False))
+                    self.assertEqual(len(state["vehicles"]), 5)
+                    self.assertTrue(all(type(v["within_budget"]) is bool for v in state["vehicles"]))
+            self.assertEqual(state["stats"][-1][0], 100)
+            self.assertEqual(state["stats"][-1][4], 100)
 
     def test_weighted_path(self):
         a, b = (-3, 0), (2, 0)
