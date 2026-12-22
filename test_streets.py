@@ -42,8 +42,11 @@ class ZoneTests(unittest.TestCase):
         self.assertEqual(v.route[1],(0,250))
         v.advance([(220,0)])
         self.assertGreater(v.truth[1],0)
+        self.assertEqual(v.output()["comparison"], {
+            "distance": [1000,1500], "exposure": [360.,0.]})
         self.assertTrue(v.output()["detour"])
         v.plan(None)
+        self.assertIsNone(v.output()["comparison"])
         self.assertFalse(v.detour)
 
     def test_single_alert_and_expiry(self):
