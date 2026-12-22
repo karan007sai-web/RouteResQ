@@ -29,6 +29,8 @@ def fit_model(samples):
                            contamination=0.02, random_state=4721,
                            n_jobs=1).fit(samples)
 
+CLOCK_TOLERANCE_S = 0.25  # Synthetic demo, clocks share a time base.
+
 class Detector:
     def __init__(self, model=None, map_matching=False, streets=None):
         self.t = None
@@ -47,6 +49,11 @@ class Detector:
             lng, lat = self.streets.center
             fix = np.array([(row["longitude"]-lng)*self.streets.scale,
                             (row["latitude"]-lat)*111000])
+        gps_t = row.get("gps_timestamp")
+        offset = None if gps_t is None else gps_t - t
+        self.clock_fault = offset is not None and abs(offset) > CLOCK_TOLERANCE_S
+        if self.clock_fault:
+            fix = None
         heading = np.radians(row["heading"])
         if self.t is None:
             if fix is None:
@@ -79,7 +86,8 @@ class Detector:
         self.x[:2] += step*np.array([np.sin(a),np.cos(a)])
         self.P = F@self.P@F.T + np.diag([0.8*dt,0.8*dt,0.0005*dt])
         self.score = 0
-        self.reason = "GPS fix missing"
+        self.reason = (f"GPS clock offset {offset*1000:+.0f} ms" if self.clock_fault
+                       else "GPS fix missing")
         self.ml_score = None
         if fix is not None:
             innovation = fix-self.x[:2]

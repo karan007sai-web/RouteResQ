@@ -9,7 +9,6 @@ import {
   Van,
   Radio,
   RadioTower,
-  Rewind,
   SatelliteDish,
   TriangleAlert,
   ScanLine,
@@ -447,9 +446,9 @@ function App() {
                       </span>
                     </div>
                     <div className="modes">
-                      {[Navigation, SatelliteDish, RadioTower, Rewind].map(
+                      {[Navigation, SatelliteDish, RadioTower, Clock3].map(
                         (Icon, i) => {
-                          const mode = ["Normal", "Spoofing", "Jamming", "Replay"][i];
+                          const mode = ["Normal", "Spoofing", "Jamming", "Meaconing"][i];
                           return (
                             <button
                               key={i}
@@ -466,7 +465,7 @@ function App() {
                                   "Normal navigation",
                                   "GPS spoofing",
                                   "GPS jamming",
-                                  "GPS replay",
+                                  "Time / Meaconing",
                                 ][i]
                               }
                               <span className="ml-auto">
@@ -488,7 +487,7 @@ function App() {
                       <details><summary>Individual targets · {s.targets.length} selected</summary>
                         <div className="target-list">{s.vehicles.map(v=><label key={v.id}><input type="checkbox" disabled={configBusy} checked={s.targets.includes(v.id)} onChange={e=>send("configure",{target_ids:e.target.checked?[...s.targets,v.id]:s.targets.filter(id=>id!==v.id)})}/>{v.id}</label>)}</div>
                       </details>
-                      <small>{s.affected_ids.length} currently affected · {s.mode === "Replay" ? "Synthetic GPS delayed up to 4 s" : "synthetic faults only"}</small>
+                      <small>{s.affected_ids.length} currently affected · {s.mode === "Meaconing" ? "Synthetic GPS clock 750 ms behind" : "synthetic faults only"}</small>
                     </div>
                     <div className="controls flex gap-2">
                       <button
@@ -579,7 +578,7 @@ function App() {
                 </div>
                 <div className="scores">
                   {Object.entries(s.detection).map(([name,d])=><article key={name}>
-                    <b>{name === "Replay" ? "GPS replay" : name} F1</b><strong>{pct(d.f1)}</strong>
+                    <b>{name === "Meaconing" ? "Time / Meaconing" : name} F1</b><strong>{pct(d.f1)}</strong>
                     <div>Precision {pct(d.precision)} · Recall {pct(d.recall)}</div>
                     <small>TP {d.tp} · FP {d.fp} · FN {d.fn} · TN {d.tn}</small>
                   </article>)}
@@ -672,11 +671,13 @@ function App() {
                 {Object.entries({
                   "Independent speed": v.speed + " km/h",
                   Heading: v.heading + "°",
-                  "Isolation Forest score": v.ml_score === null ? "No GPS fix / initialization" : v.ml_score.toFixed(3),
+                  "Isolation Forest score": v.ml_score === null ? "Skipped for this fix" : v.ml_score.toFixed(3),
                   "Estimated uncertainty": "± " + v.error + " m",
                   "Position budget": v.within_budget ? "Within demo budget" : "Beyond demo budget",
                   "Last detection latency":
                     v.latency === null ? "—" : v.latency + " s",
+                  "GPS clock offset": v.row.gps_timestamp == null ? "No time fix" :
+                    Math.round((v.row.gps_timestamp - Number(v.row.timestamp)) * 1000) + " ms",
                   "GPS latitude": v.row.latitude?.toFixed(6) ?? "No signal",
                   "GPS longitude": v.row.longitude?.toFixed(6) ?? "No signal",
                   "Acceleration X, Y, Z":

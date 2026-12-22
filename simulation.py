@@ -1,6 +1,5 @@
 from streets import RADIUS, exposure
 from evaluation import DetectionMetrics
-from collections import deque
 import heapq
 import math
 from functools import lru_cache
@@ -67,7 +66,6 @@ class Vehicle:
         self.truth = point(self.node)
         self.d = Detector(map_matching=True)
         self.history = []
-        self.fixes = deque(maxlen=5)
         self.trail = [list(n) for n in path(self.start, self.node)]
         if self.id == "VAN-05":
             self.trail = [[2, -3], [3, -3], [4, -3], [4, -2], [4, -1]]
@@ -108,11 +106,7 @@ class Vehicle:
         speed = norm(delta) if t else self.speed
         sensor = speed * (1 + 0.009 * np.sin(t + len(self.history)))
         gps = self.truth + np.array([0.6 * np.sin(t), 0.5 * np.cos(t)])
-        # Buffer synthetic sensor samples before faults, never detector output.
-        self.fixes.append(gps.copy())
-        if attack == "Replay":
-            gps = self.fixes[0]
-        elif attack == "Spoofing":
+        if attack == "Spoofing":
             gps += np.array([330.0, -215.0])
         missing = attack == "Jamming"
         streets = self.d.streets
@@ -121,6 +115,7 @@ class Vehicle:
         self.row = dict(
             vehicle_id=self.id,
             timestamp=t,
+            gps_timestamp=None if missing else t - (0.75 if attack == "Meaconing" else 0),
             latitude=None if missing else lat + gps[1] / 111000,
             longitude=None if missing else lng + gps[0] / scale,
             speed=sensor,
@@ -176,7 +171,6 @@ class StreetVehicle(Vehicle):
         self.d = Detector(streets=streets)
         self.heading = 0
         self.history = []
-        self.fixes = deque(maxlen=5)
         self.trail = []
         self.plan(None)
         self.measure(0, "Normal")
@@ -297,7 +291,7 @@ class Simulation:
         self.onset = self.t
         self.log(
             "Simulator",
-            mode + " navigation" if mode == "Normal" else ("GPS replay enabled" if mode == "Replay" else mode + " enabled"),
+            mode + " navigation" if mode == "Normal" else ("Time / Meaconing enabled" if mode == "Meaconing" else mode + " enabled"),
             "info",
         )
 
@@ -334,7 +328,7 @@ class Simulation:
                 self.reports[v.id] = (self.t, v.d.pos.copy())
                 self.log(
                     v.id,
-                    ("Signal lost" if v.row["latitude"] is None else "GPS mismatch")
+                    (v.d.reason if v.d.clock_fault else "Signal lost" if v.row["latitude"] is None else "GPS mismatch")
                     + " · Dead reckoning active",
                     "danger",
                 )

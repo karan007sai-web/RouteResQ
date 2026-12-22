@@ -61,7 +61,7 @@ Use Node.js 22.12+ or 24 with npm. In a second terminal beside the API run
     npm ci
     npm run dev
 
-Open http://localhost:5173. Vite proxies /api to 127.0.0.1:8000. Run npm run build to type-check and regenerate dist, then restart FastAPI. The local API supports GET /api/state and POST /api/{tick,Normal,Spoofing,Jamming,Replay,pause,resume,reset} using one action at a time. Keep the unauthenticated demo on localhost.
+Open http://localhost:5173. Vite proxies /api to 127.0.0.1:8000. Run npm run build to type-check and regenerate dist, then restart FastAPI. The local API supports GET /api/state and POST /api/{tick,Normal,Spoofing,Jamming,Meaconing,pause,resume,reset} using one action at a time. Keep the unauthenticated demo on localhost.
 
 ## Camera and analytics update
 
@@ -78,7 +78,7 @@ Run `python benchmark.py` to compare the previous detector and EKF/map-matching 
 
 ### Dataset handoff
 
-CSV or JSON telemetry accepts optional scenario_id. Group by scenario_id and vehicle_id; time must strictly increase within each group. GPS missing values are blank/null; an initial valid fix is required. Ground truth is separate CSV with scenario_id,vehicle_id,timestamp,true_latitude,true_longitude,attack_type (normal/spoofing/jamming/replay). Training must use entirely clean scenarios, and evaluation must use disjoint scenario IDs.
+CSV or JSON telemetry accepts optional scenario_id. Group by scenario_id and vehicle_id; time must strictly increase within each group. GPS missing values are blank/null; an initial valid fix is required. Ground truth is separate CSV with scenario_id,vehicle_id,timestamp,true_latitude,true_longitude,attack_type (normal/spoofing/jamming/meaconing). Training must use entirely clean scenarios, and evaluation must use disjoint scenario IDs.
 
     python dataset_eval.py datasets/mixed_scenarios.csv datasets/ground_truth.csv --train-normal datasets/normal_telemetry.csv
 
@@ -121,8 +121,8 @@ Select a vehicle on a street detour to compare both routes from the same decisio
 
 Run the replay checks using Node 22.12+ with `node --experimental-strip-types test_replay.mjs`.
 
-### GPS replay attack
+### Time / Meaconing
 
-Run normal navigation for at least four simulated seconds, select targets, then choose GPS replay. Each affected vehicle receives its own coordinates from four ticks ago with the current timestamp and current independent motion sensors. During startup the earliest available fix is used. Each vehicle keeps just five clean synthetic fixes. This is separate from the timeline's incident playback.
+This synthetic scenario models the timing effect of a delayed GNSS signal. Only GPS time lags by 750 ms. Coordinates and independent motion measurements stay current. The detector compares optional gps_timestamp with the independent timestamp in seconds on the same time base. It rejects fixes when the absolute difference exceeds 250 ms, uses local time for dead reckoning and requires three consistent fixes to recover. Older datasets without GPS time skip this check.
 
-The detector receives no attack label. It can miss stale fixes when displacement is small. GPS replay F1 measures anomaly detection against normal readings, not identification of the attack type. Select Normal navigation to restore live fixes. These are synthetic demonstrations only. The original benchmark excludes replay.
+Select Time / Meaconing, then inspect GPS clock offset in vehicle details. Analytics scores rejected fixes against separate synthetic labels. A clock discrepancy alone cannot identify its cause. The values are demo settings, with no field validation or radio transmission. The original benchmark excludes this mode.
