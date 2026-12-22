@@ -877,6 +877,11 @@ header { background:#09131f; border-color:#24404c }
 .dense .marker .car {width:16px;height:27px;filter:none}
 .fleet {scrollbar-width:thin;scrollbar-color:#315063 transparent}
 .simulator .modes button {border-radius:10px}
+.simulator {container-type:inline-size}
+@container (min-width: 340px) {
+  .simulator .modes {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .simulator .modes button {gap:6px;padding:0 8px;font-size:12px}
+}
 .fleet-config select {min-width:66px;color:#89ffe2;background:#0a1925}
 @media(max-width:1200px){.city .views,.city .maptitle{top:9px}.city .views{right:8px}.city .maptitle{left:8px}.city .legend{display:none}.dispatch{bottom:12px;left:8px}.real-map .zone{bottom:60px}.city .orbit{bottom:108px;right:10px}.flight-note{top:53px}}
 @media(prefers-reduced-motion:reduce){.marker,.real-map .marker{transition:none}.flow{animation:none}}

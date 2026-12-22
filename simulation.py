@@ -115,6 +115,7 @@ class Vehicle:
         self.row = dict(
             vehicle_id=self.id,
             timestamp=t,
+            gps_timestamp=None if missing else t - (0.75 if attack == "Meaconing" else 0),
             latitude=None if missing else lat + gps[1] / 111000,
             longitude=None if missing else lng + gps[0] / scale,
             speed=sensor,
@@ -290,7 +291,7 @@ class Simulation:
         self.onset = self.t
         self.log(
             "Simulator",
-            mode + " navigation" if mode == "Normal" else mode + " enabled",
+            mode + " navigation" if mode == "Normal" else ("Time / Meaconing enabled" if mode == "Meaconing" else mode + " enabled"),
             "info",
         )
 
@@ -327,7 +328,7 @@ class Simulation:
                 self.reports[v.id] = (self.t, v.d.pos.copy())
                 self.log(
                     v.id,
-                    ("Signal lost" if v.row["latitude"] is None else "GPS mismatch")
+                    (v.d.reason if v.d.clock_fault else "Signal lost" if v.row["latitude"] is None else "GPS mismatch")
                     + " · Dead reckoning active",
                     "danger",
                 )

@@ -21,7 +21,7 @@ def generate(directory):
             sim.tick()
         rows.extend(v.row for v in sim.fleet)
     with (directory / "synthetic.csv").open("w", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=FIELDS)
+        writer = csv.DictWriter(f, fieldnames=FIELDS + ["gps_timestamp"])
         writer.writeheader()
         writer.writerows(rows)
     (directory / "synthetic.json").write_text(json.dumps(rows, indent=2))

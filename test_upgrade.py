@@ -12,7 +12,7 @@ class UpgradeTests(unittest.TestCase):
     def test_fleet_bounds_and_modes(self):
         for size in (1, 5, 25):
             s=Simulation(size)
-            for mode in ("Normal","Spoofing","Jamming"):
+            for mode in ("Normal","Spoofing","Jamming","Meaconing"):
                 s.configure_targets([s.fleet[-1].id])
                 s.set_mode(mode)
                 for _ in range(4): s.tick()
@@ -26,6 +26,40 @@ class UpgradeTests(unittest.TestCase):
             self.assertFalse(any(v.d.bad for v in s.fleet))
         for size in (0,26):
             with self.assertRaises(ValueError): Simulation(size)
+
+    def test_timing_only_and_recovery(self):
+        s, control = Simulation(2), Simulation(2)
+        v, other = s.fleet
+        s.configure_targets([v.id])
+        s.set_mode("Meaconing")
+        s.tick()
+        control.tick()
+        expected = dict(control.fleet[0].row)
+        expected["gps_timestamp"] -= .75
+        self.assertEqual(v.row, expected)
+        self.assertEqual(other.row, control.fleet[1].row)
+        self.assertTrue(v.d.bad)
+        self.assertIn("-750 ms", v.d.reason)
+        self.assertFalse(other.d.bad)
+        scores = s.state()["detection"]
+        self.assertEqual(scores["Meaconing"]["tp"], 1)
+        self.assertIsNone(scores["Spoofing"]["f1"])
+        s.set_mode("Normal")
+        for i in range(3):
+            s.tick()
+            self.assertEqual(v.d.bad, i < 2)
+
+    def test_clock_threshold_and_legacy(self):
+        from detector import Detector
+        d = Detector()
+        row = Simulation(1).fleet[0].row.copy()
+        row.pop("gps_timestamp")
+        row["speed"] = 0
+        d.feed(row)
+        d.feed(dict(row,timestamp=1,gps_timestamp=.75))
+        self.assertFalse(d.bad)
+        d.feed(dict(row,timestamp=2,gps_timestamp=2.251))
+        self.assertTrue(d.bad)
 
     def test_config(self):
         async def run():

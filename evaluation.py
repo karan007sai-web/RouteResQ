@@ -2,7 +2,7 @@
 class DetectionMetrics:
     def __init__(self):
         self.counts = {mode: dict(tp=0, fp=0, fn=0, tn=0)
-                       for mode in ("Overall", "Spoofing", "Jamming")}
+                       for mode in ("Overall", "Spoofing", "Jamming", "Meaconing")}
 
     def observe(self, fault, rejected):
         positive = fault != "Normal"

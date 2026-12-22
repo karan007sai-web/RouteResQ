@@ -22,6 +22,10 @@ def read(path):
                     r[k] = float(v)
                     if not math.isfinite(r[k]):
                         raise ValueError(k)
+            if source.get("gps_timestamp") not in (None, ""):
+                r["gps_timestamp"] = float(source["gps_timestamp"])
+                if not math.isfinite(r["gps_timestamp"]):
+                    raise ValueError("gps_timestamp")
             if (r["latitude"] is None) != (r["longitude"] is None):
                 raise ValueError("Need both coordinates or neither")
             if not r["vehicle_id"] or r["speed"] < 0 or not 0 <= r["heading"] < 360:
