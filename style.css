@@ -826,3 +826,14 @@ dt {
 }
 
 .position-budget { display: block; font-size: 10px; color: var(--muted); margin-top: 2px; }
+
+.fleet-config { display:grid; gap:8px; margin:12px 0; font-size:12px; }
+.fleet-config > label { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.fleet-config select { background:#142238; color:#e1ecf8; border:1px solid #2a3a50; border-radius:6px; padding:4px 12px; }
+.fleet-config small { color:#9aabc0; font-size:11px; }
+.fleet-config summary { cursor:pointer; color:#4bd7ff; }
+.target-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; max-height:120px; overflow:auto; padding:6px 0; }
+.target-list label { display:flex; align-items:center; gap:6px; }
+.target-list input { accent-color:#4bd7ff; }
+.fleet { grid-template-rows:auto; grid-auto-rows:minmax(48px,auto); overflow:auto; max-height:420px; }
+.bars { max-width:78px; overflow:hidden; }

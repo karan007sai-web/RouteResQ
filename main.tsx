@@ -54,6 +54,7 @@ type Vehicle = {
   history: number[];
   distances: number[];
   row: Record<string, number | null>;
+  ml_score: number | null;
 };
 export type State = {
   t: number;
@@ -61,6 +62,9 @@ export type State = {
   paused: boolean;
   vehicles: Vehicle[];
   zone: number[] | null;
+  zones: number[][];
+  targets: string[];
+  affected_ids: string[];
   events: { t: number; source: string; message: string; level: string }[];
   stats: number[][];
   position_budget_m: number;
@@ -69,7 +73,7 @@ const clock = (t: number) =>
   [Math.floor(t / 3600), Math.floor(t / 60) % 60, t % 60]
     .map((x) => String(x).padStart(2, "0"))
     .join(":");
-const icons = [Ambulance, Truck, Ambulance, Truck, Van];
+const vehicleIcon = (id: string) => id.startsWith("AMB") ? Ambulance : id.startsWith("TRK") ? Truck : Van;
 const pages = ["Live map", "Analytics", "Incident log"];
 function Plot({ s, field }: { s: State; field: number }) {
   const values = s.stats.map((row) => row[field]);
@@ -122,7 +126,8 @@ function App() {
   const [s, set] = useState<State>(),
     [page, show] = useState(0),
     [selected, select] = useState(-1),
-    [failed, fail] = useState(false);
+    [failed, fail] = useState(false),
+    [configBusy, setConfigBusy] = useState(false);
   useEffect(() => {
     let busy = false;
     function poll() {
@@ -142,17 +147,19 @@ function App() {
       window.removeEventListener("keydown", key);
     };
   }, []);
-  async function send(action: string) {
+  async function send(action: string, config?: object) {
+    if (config) setConfigBusy(true);
     try {
       const r = await fetch("/api/" + action, {
         method: action === "state" ? "GET" : "POST",
+        ...(config ? {headers: {"Content-Type": "application/json"}, body: JSON.stringify(config)} : {}),
       });
       if (!r.ok) throw Error();
       set(await r.json());
       fail(false);
     } catch {
       fail(true);
-    }
+    } finally { if (config) setConfigBusy(false); }
   }
   if (!s)
     return (
@@ -197,7 +204,7 @@ function App() {
     {
       name: "Vehicles online",
       value: s.vehicles.length,
-      unit: "/ 5",
+      unit: "/ 25",
       icon: Radio,
       tone: "info",
       note: "Connected",
@@ -397,6 +404,19 @@ function App() {
                         },
                       )}
                     </div>
+                    <div className="fleet-config">
+                      <label>Fleet size <select aria-label="Fleet size" value={s.vehicles.length} disabled={configBusy} onChange={e => {select(-1); send("configure", {fleet_size:Number(e.target.value)});}}>
+                        {Array.from({length:25},(_,i)=><option key={i+1}>{i+1}</option>)}
+                      </select></label>
+                      <small>Changing fleet size starts a new normal drive.</small>
+                      <label>Attack count <select aria-label="Attack count" value={s.targets.length} disabled={configBusy} onChange={e=>send("configure",{attack_count:Number(e.target.value)})}>
+                        {Array.from({length:s.vehicles.length+1},(_,i)=><option key={i}>{i}</option>)}
+                      </select></label>
+                      <details><summary>Individual targets · {s.targets.length} selected</summary>
+                        <div className="target-list">{s.vehicles.map(v=><label key={v.id}><input type="checkbox" disabled={configBusy} checked={s.targets.includes(v.id)} onChange={e=>send("configure",{target_ids:e.target.checked?[...s.targets,v.id]:s.targets.filter(id=>id!==v.id)})}/>{v.id}</label>)}</div>
+                      </details>
+                      <small>{s.affected_ids.length} currently affected · synthetic faults only</small>
+                    </div>
                     <div className="controls flex gap-2">
                       <button
                         onClick={() => send(s.paused ? "resume" : "pause")}
@@ -413,10 +433,10 @@ function App() {
                   <section className="panel fleet">
                     <div className="title">
                       <Truck />
-                      Fleet status<span className="count">5</span>
+                      Fleet status<span className="count">{s.vehicles.length}</span>
                     </div>
                     {s.vehicles.map((v, i) => {
-                      let Icon = icons[i];
+                      let Icon = vehicleIcon(v.id);
                       return (
                         <button
                           key={i}
@@ -426,7 +446,7 @@ function App() {
                           <span
                             className={
                               "vehicleicon " +
-                              ["info", "blue", "info", "blue", "purple"][i]
+                              (v.id.startsWith("AMB") ? "info" : v.id.startsWith("TRK") ? "blue" : "purple")
                             }
                           >
                             <Icon size={20} />
@@ -477,11 +497,11 @@ function App() {
                   </span>
                   <span>
                     <Route />
-                    Suspected zones <b>{Number(!!s.zone)}</b>
+                    Suspected zones <b>{s.zones.length}</b>
                   </span>
                   <span>
                     <Satellite />
-                    Dead reckoning <b>{incidents} / 5</b>
+                    Dead reckoning <b>{incidents} / {s.vehicles.length}</b>
                   </span>
                 </div>
                 <div className="charts">
@@ -493,10 +513,10 @@ function App() {
                   Fleet GPS trust = (
                   {s.vehicles.map((v) => v.score).join(" + ")}) ÷{" "}
                   {s.vehicles.length} = {trust}% (rounded). This measures
-                  current GPS consistency. Vehicles in recovery use motion
+                  current GPS consistency. Vehicles in recovery use EKF and road matching with motion
                   sensors.
                 </p>
-                <p>Position availability = {availability}% of fleet estimates within the demo uncertainty budget of {s.position_budget_m} m. A 100% reading means all five vehicles satisfy that modelled budget, not 100% positional accuracy. It declines as dead-reckoning uncertainty grows.</p>
+                <p>Position availability = {availability}% of fleet estimates within the demo uncertainty budget of {s.position_budget_m} m. A 100% reading means all vehicles satisfy that modelled budget, not 100% positional accuracy. It declines as dead-reckoning uncertainty grows.</p>
                 <p>Vehicle trust history · Last 40 samples</p>
                 {s.vehicles.map((v, i) => (
                   <button
@@ -571,6 +591,7 @@ function App() {
                 {Object.entries({
                   "Independent speed": v.speed + " km/h",
                   Heading: v.heading + "°",
+                  "Isolation Forest score": v.ml_score === null ? "No GPS fix / initialization" : v.ml_score.toFixed(3),
                   "Estimated uncertainty": "± " + v.error + " m",
                   "Position budget": v.within_budget ? "Within demo budget" : "Beyond demo budget",
                   "Last detection latency":

@@ -409,12 +409,12 @@ export function City({ s, select }: { s: State; select: (i: number) => void }) {
       {p && (
         <>
           <svg className="absolute inset-0 w-full h-full pointer-events-none">
-            {s.zone && (
-              <polygon
+            {s.zones.map((zone, z) => (
+              <polygon key={z}
                 points={Array.from({ length: 64 }, (_, i) =>
                   p(
-                    s.zone![0] + 1.9 * Math.cos((i * Math.PI) / 32),
-                    s.zone![1] + 1.9 * Math.sin((i * Math.PI) / 32),
+                    zone[0] + 1.9 * Math.cos((i * Math.PI) / 32),
+                    zone[1] + 1.9 * Math.sin((i * Math.PI) / 32),
                   ).join(","),
                 ).join(" ")}
                 fill="#ff334a45"
@@ -422,9 +422,9 @@ export function City({ s, select }: { s: State; select: (i: number) => void }) {
                 strokeWidth="2"
                 strokeDasharray="7 4"
               />
-            )}
+            ))}
             {s.vehicles.map((v, i) => {
-              const color = v.dr ? "#ff596a" : colors[i];
+              const color = v.dr ? "#ff596a" : (v.id.startsWith("AMB") ? colors[0] : v.id.startsWith("TRK") ? colors[1] : colors[4]);
               const points = (arr: P[]) =>
                 arr.map((a) => p(a[0], a[1]).join(",")).join(" ");
               const line = points([...v.trail, v.pos, ...v.route]);
@@ -481,7 +481,7 @@ export function City({ s, select }: { s: State; select: (i: number) => void }) {
                 key={v.id}
                 className="marker"
                 onClick={() => select(i)}
-                style={{ left: x, top: y, color: v.dr ? "#ff596a" : colors[i] }}
+                style={{ left: x, top: y, color: v.dr ? "#ff596a" : (v.id.startsWith("AMB") ? colors[0] : v.id.startsWith("TRK") ? colors[1] : colors[4]) }}
               >
                 <b>{v.id}</b>
                 <VehicleArt
@@ -505,7 +505,7 @@ export function City({ s, select }: { s: State; select: (i: number) => void }) {
         Bengaluru · Simulated
       </div>
       {s.zone && (
-        <div className="zone glass">Suspected interference · 2 reports</div>
+        <div className="zone glass">Suspected interference · {s.zones.length} zone(s)</div>
       )}
       <div className="views glass flex">
         {["2D", "3D"].map((a, i) => (
