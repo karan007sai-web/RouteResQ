@@ -849,3 +849,34 @@ dt {
 .scores strong {display:block;font-size:26px;color:#47ddbd;margin:6px 0}
 .scores small {color:#a4b6cb}
 @media(max-width:1350px){.city .zone {top:auto;bottom:62px}}
+
+/* Street operations console */
+:root { --cyan:#52e4d0; --border:#213648; --gap:clamp(10px,1.05vw,18px) }
+body { background:radial-gradient(ellipse at 15% -10%,#123036,transparent 54%),#070f19 }
+header { background:#09131f; border-color:#24404c }
+.brand svg { filter:drop-shadow(0 0 9px #4cdbc53d) }
+.panel { border-radius:16px; background:linear-gradient(145deg,#102031,#0a1523 85%); box-shadow:inset 0 1px #ffffff05,0 8px 24px #0002 }
+.metric { background:radial-gradient(ellipse at 96% 110%,color-mix(in srgb,var(--tone) 10%,transparent),transparent 75%),#0d1928 }
+.metric b { font-variant-numeric:tabular-nums;letter-spacing:-1.6px }
+.city { border-color:#365660 }
+.city .glass { background:#081825f5; border-color:#385366; backdrop-filter:none; color:#e6f6ff }
+.city .views select,.dispatch select { font:500 12px var(--mono); color:#8af3df;background:#0b2130; border-radius:6px; padding:5px;max-width:128px }
+.city .views .chosen,.dispatch .tracking { color:#80ffe7; background:#13423f }
+.dispatch { display:flex; gap:4px; align-items:center; left:16px;bottom:56px; padding:4px; }
+.dispatch button {padding:6px 9px;border-radius:6px;font-size:12px}
+.dispatch button:first-child {color:#81fae0}
+.city button:disabled {opacity:.6}
+.real-map .zone {top:auto; bottom:102px; left:16px;transform:none}
+.real-map .marker b {font-family:var(--mono);font-size:10px;letter-spacing:.3px;bottom:42px}
+.real-map .marker .car {height:34px;width:23px;filter:drop-shadow(0 2px 2px #000b)}
+.real-map .tracked b {background:#04131f;color:#fff;border-color:#30dbb2}
+.real-map .flow,.dense .flow {animation:none}
+.real-map .marker {transition:left .88s linear,top .88s linear}
+.real-map.adjusting .marker {transition:none}
+.dense .marker:not(.tracked):not(:hover) b {display:none}
+.dense .marker .car {width:16px;height:27px;filter:none}
+.fleet {scrollbar-width:thin;scrollbar-color:#315063 transparent}
+.simulator .modes button {border-radius:10px}
+.fleet-config select {min-width:66px;color:#89ffe2;background:#0a1925}
+@media(max-width:1200px){.city .views,.city .maptitle{top:9px}.city .views{right:8px}.city .maptitle{left:8px}.city .legend{display:none}.dispatch{bottom:12px;left:8px}.real-map .zone{bottom:60px}.city .orbit{bottom:108px;right:10px}.flight-note{top:53px}}
+@media(prefers-reduced-motion:reduce){.marker,.real-map .marker{transition:none}.flow{animation:none}}

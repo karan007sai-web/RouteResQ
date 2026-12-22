@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import {cities, readStreets, type Center} from "./cityRoads";
 import { flight } from "./flight";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -90,7 +91,7 @@ function VehicleArt({ id, angle }: { id: string; angle: number }) {
   );
 }
 const colors = ["#23e1ff", "#788dff", "#23e1ff", "#788dff", "#bf87ff"];
-const center: [number, number] = [77.59, 12.97];
+
 function paint(
   ctx: CanvasRenderingContext2D,
   w: number,
@@ -237,7 +238,67 @@ function paint(
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, w, h);
 }
-export function City({ s, select }: { s: State; select: (i: number) => void }) {
+export function City({ s, select, update }: { s: State; select: (i: number) => void; update:(s:State)=>void }) {
+  const origin=useRef<Center>(s.center);
+  const [loading,setLoading]=useState("");
+  const [retry,setRetry]=useState(false);
+  const pending=useRef(0);
+  const [following,follow]=useState(false);
+  const current=useRef(s);
+  current.current=s;
+  const [focus,setFocus]=useState(0);
+  async function deploy(city:string, center:Center, fly=true){
+    const map=camera.current;
+    if(!map) return;
+    const id=++pending.current;
+    setLoading(city);
+    setNotice("");
+    setRetry(false);
+    follow(false);
+    try {
+      if(fly) {
+        map.stop();
+        map.easeTo({center,zoom:14.65,pitch:depth?42:0,bearing:0,duration:650});
+      }
+      for(let attempt=0;attempt<40;attempt++){
+        await new Promise(resolve=>setTimeout(resolve,350));
+        if(id!==pending.current || map!==camera.current) return;
+        if(map.isMoving() || !map.isStyleLoaded() || (!map.areTilesLoaded() && attempt<12)) continue;
+        const edges=readStreets(map,center);
+        if(edges.length<3) continue;
+        const response=await fetch("/api/streets",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({city,center,edges})});
+        if(!response.ok) throw Error();
+        const next:State=await response.json();
+        if(id!==pending.current) return;
+        origin.current=next.center;
+        update(next);
+        setFocus(0);
+        map.easeTo({center,zoom:Math.max(12.7,Math.log2(40075016*Math.cos(center[1]*Math.PI/180)/512*Math.min(map.getContainer().clientWidth/2050,map.getContainer().clientHeight/1450))),duration:450});
+        return;
+      }
+      throw Error();
+    } catch {
+      if(id===pending.current) {
+        setNotice("No connected roads here. Center on streets and retry.");
+        setRetry(true);
+      }
+    } finally { if(id===pending.current) setLoading(""); }
+  }
+  async function useGrid(message=""){
+    pending.current++;
+    setLoading("");
+    setRetry(false);
+    setNotice(message);
+    follow(false);
+    setWorld(false);
+    if(current.current.city) {
+      try {
+        const response=await fetch("/api/grid",{method:"POST"});
+        if(!response.ok) throw Error();
+        update(await response.json());
+      } catch {setNotice("Grid unavailable · Check connection");}
+    }
+  }
   const root = useRef<HTMLDivElement>(null),
     base = useRef<HTMLCanvasElement>(null),
     host = useRef<HTMLDivElement>(null);
@@ -246,18 +307,18 @@ export function City({ s, select }: { s: State; select: (i: number) => void }) {
   const [help, setHelp] = useState(false);
   const camera = useRef<maplibregl.Map | null>(null);
   const saved = useRef<maplibregl.CameraOptions | null>(null);
-  const [depth, setDepth] = useState(true),
+  const [depth, setDepth] = useState(false),
     [full, setFull] = useState(false);
   const [project, setProject] = useState<{ p: Projection }>();
   const ctrl = useRef<(n: number) => void>(() => {});
   useEffect(() => {
+    const center:Center = world ? origin.current : cities.Bengaluru;
     let disposed = false, timer = 0;
     let detach = () => {};
     setProject(undefined);
     const fallback = () => {
       if(disposed || !world) return;
-      setNotice("World map unavailable · Using demo grid");
-      setWorld(false);
+      void useGrid("Map unavailable · Offline grid");
     };
     let el = root.current!,
       canvas = base.current!,
@@ -271,7 +332,7 @@ export function City({ s, select }: { s: State; select: (i: number) => void }) {
       drag: P | undefined;
     const zoom = () =>
       Math.log2(
-        ((40075016 * Math.cos((12.97 * Math.PI) / 180)) / 512 / 150) *
+        ((40075016 * Math.cos((center[1] * Math.PI) / 180)) / 512 / 150) *
           Math.min(el.clientWidth / 12.6, el.clientHeight / 8.6),
       );
     let hold = 0;
@@ -282,10 +343,10 @@ export function City({ s, select }: { s: State; select: (i: number) => void }) {
       const w = el.clientWidth,
         h = el.clientHeight,
         dpr = Math.min(1.5, devicePixelRatio);
-      canvas.width = w * dpr;
-      canvas.height = h * dpr;
+      if(!world) canvas.width = w * dpr;
+      if(!world) canvas.height = h * dpr;
       const ctx = canvas.getContext("2d")!;
-      ctx.scale(dpr, dpr);
+      if(!world) ctx.scale(dpr, dpr);
       const size = Math.min(w / 12.6, h / 8.6) * scale;
       const rad = (bearing * Math.PI) / 180,
         cs = Math.cos(rad),
@@ -294,8 +355,8 @@ export function City({ s, select }: { s: State; select: (i: number) => void }) {
       const p: Projection = m
         ? (x, y) => {
             const pt = m!.project([
-              center[0] + (x * 150) / 108500,
-              center[1] + (y * 150) / 111000,
+              (world ? origin.current : center)[0] + (x * 150) / (world ? 111320*Math.cos(origin.current[1]*Math.PI/180) : 108500),
+              (world ? origin.current : center)[1] + (y * 150) / 111000,
             ]);
             return [pt.x, pt.y];
           }
@@ -318,7 +379,7 @@ export function City({ s, select }: { s: State; select: (i: number) => void }) {
       dx = dy = 0;
       scale = 1;
       m?.jumpTo({
-        center,
+        center: world ? origin.current : center,
         zoom: zoom(),
         bearing: depth ? 15 : 0,
         pitch: depth ? 46 : 0,
@@ -339,7 +400,7 @@ export function City({ s, select }: { s: State; select: (i: number) => void }) {
       redraw();
     };
     ctrl.current = (n) => {
-      if (!n) return home();
+      if (!n) {follow(false); return home();}
       if(world && m) {bearing=m.getBearing();pitch=m.getPitch();}
       if (Math.abs(n) === 2) return turn(n * 7.5, 0);
       if (Math.abs(n) === 3) return turn(0, n * 2);
@@ -379,7 +440,7 @@ export function City({ s, select }: { s: State; select: (i: number) => void }) {
       if (!document.createElement("canvas").getContext("webgl2")) throw Error();
       m = new maplibregl.Map({
         container: target,
-        center,
+        center: world ? origin.current : center,
         zoom: zoom(),
         minZoom: world ? 1 : zoom() - 0.7,
         maxZoom: world ? 19 : zoom() + 1.4,
@@ -399,11 +460,14 @@ export function City({ s, select }: { s: State; select: (i: number) => void }) {
         const map=m;
         detach=flight(map,depth);
         map.on("move",redraw);
+        map.on("dragstart",()=>follow(false));
+        map.on("wheel",()=>follow(false));
         map.on("webglcontextlost",fallback);
         timer=window.setTimeout(fallback,20000);
         map.once("load",()=>{
           if(disposed) return;
           clearTimeout(timer);
+          if(!current.current.city) void deploy("Bengaluru",cities.Bengaluru);
           const layers=map.getStyle().layers;
           const building=layers.find(l=>l.type==="fill" && l["source-layer"]==="building");
           if(depth && building && "source" in building && !layers.some(l=>l.type==="fill-extrusion")){
@@ -431,6 +495,7 @@ export function City({ s, select }: { s: State; select: (i: number) => void }) {
     } else home();
     return () => {
       disposed=true;
+      pending.current++;
       if(world && m) saved.current={center:m.getCenter(),zoom:m.getZoom(),bearing:m.getBearing()};
       camera.current=null;
       detach();
@@ -446,15 +511,21 @@ export function City({ s, select }: { s: State; select: (i: number) => void }) {
       m?.remove();
     };
   }, [depth,world]);
+  const active=s.vehicles[focus] || s.vehicles[0];
+  useEffect(()=>{
+    if(!world || !following || !s.city || !active) return;
+    const [lng,lat]=s.center;
+    camera.current?.easeTo({center:[lng+active.pos[0]*150/(111320*Math.cos(lat*Math.PI/180)),lat+active.pos[1]*150/111000],duration:650,zoom:16});
+  },[following,focus,s.t,world]);
   const p = project?.p;
   return (
-    <section ref={root} className={"city panel " + (full ? "expanded" : "")}>
+    <section ref={root} className={"city panel " + (full ? "expanded " : "") + (s.vehicles.length>10 ? "dense " : "") + (world?"real-map":"")}>
       <div ref={host} className="absolute inset-0 cursor-grab" />
       <canvas
         ref={base}
         className="absolute inset-0 w-full h-full pointer-events-none"
       />
-      {p && (!world || (camera.current && camera.current.getZoom()>=12 && camera.current.getBounds().contains(center))) && (
+      {p && ((!world && !s.city) || (world && !loading && s.city && camera.current && camera.current.getZoom()>=10)) && (
         <>
           <svg className="absolute inset-0 w-full h-full pointer-events-none">
             {s.zones.map((zone, z) => (
@@ -472,6 +543,7 @@ export function City({ s, select }: { s: State; select: (i: number) => void }) {
               />
             ))}
             {s.vehicles.map((v, i) => {
+              if(world && s.vehicles.length>10 && i!==focus && !v.dr) return null;
               const color = v.dr ? "#ff596a" : (v.id.startsWith("AMB") ? colors[0] : v.id.startsWith("TRK") ? colors[1] : colors[4]);
               const points = (arr: P[]) =>
                 arr.map((a) => p(a[0], a[1]).join(",")).join(" ");
@@ -527,8 +599,8 @@ export function City({ s, select }: { s: State; select: (i: number) => void }) {
             return (
               <button
                 key={v.id}
-                className="marker"
-                onClick={() => select(i)}
+                className={"marker "+(focus===i?"tracked":"")}
+                onClick={() => {setFocus(i);select(i);}}
                 style={{ left: x, top: y, color: v.dr ? "#ff596a" : (v.id.startsWith("AMB") ? colors[0] : v.id.startsWith("TRK") ? colors[1] : colors[4]) }}
               >
                 <b>{v.id}</b>
@@ -550,34 +622,42 @@ export function City({ s, select }: { s: State; select: (i: number) => void }) {
       )}
       <div className="maptitle glass flex items-center gap-2">
         <MapPin size={15} />
-        <button onClick={()=>{setNotice("");setWorld(!world); setHelp(false);}} title="Switch basemap">{world ? "World map ▾" : "Demo grid ▾"}</button>
+        <button onClick={()=>{setNotice(""); if(world) void useGrid(); else {saved.current=null;origin.current=cities.Bengaluru;setWorld(true);} setHelp(false);}} title="Switch basemap">{world ? "World map ▾" : "Demo grid ▾"}</button>
         {world && <button onClick={()=>setHelp(!help)} aria-expanded={help}>Fly controls</button>}
       </div>
-      {world && <div className="flight-note glass">Synthetic routes · Bengaluru
+      {world && <div className="flight-note glass">
+        {loading ? "Loading streets · "+loading : retry ? notice : s.city ? s.city+" · Simulated traffic" : "Connecting to streets…"}
         {help && <div>Click map to fly · WASD move · Q/E rotate · R/F rise/dive · I/K tilt in 3D · Shift speeds up · Recenter returns to fleet</div>}
       </div>}
-      {notice && <div className="flight-note glass">{notice}</div>}
+      {!world && notice && <div className="flight-note glass">{notice}</div>}
       {s.zone && (
         <div className="zone glass">Suspected interference · {s.zones.length} zone(s)</div>
       )}
       <div className="views glass flex">
-        {world && <select aria-label="Fly to city" value="" onChange={e=>{
-          const [lng,lat]=e.target.value.split(",").map(Number);
-          camera.current?.flyTo({center:[lng,lat],zoom:14.5,pitch:depth?55:0,duration:2200});
-        }}>
-          <option value="" disabled>Fly to…</option>
-          {Object.entries({Bengaluru:"77.59,12.97",Mumbai:"72.8777,19.076",Delhi:"77.209,28.6139",Chennai:"80.2707,13.0827",Hyderabad:"78.4867,17.385",Mysuru:"76.6394,12.2958",Paris:"2.3522,48.8566",Tokyo:"139.6917,35.6895","New York":"-74.006,40.7128"}).map(([city,ll])=><option key={city} value={ll}>{city}</option>)}
+        {world && <select aria-label="Switch fleet city" disabled={!!loading} value={s.city && cities[s.city]?s.city:""} onChange={e=>void deploy(e.target.value,cities[e.target.value])}>
+          <option value="" disabled>Choose city</option>
+          {Object.keys(cities).map(city=><option key={city}>{city}</option>)}
         </select>}
         {["2D", "3D"].map((a, i) => (
           <button
             key={a}
-            onClick={() => setDepth(!!i)}
+            disabled={!!loading} onClick={() => {follow(false);setDepth(!!i);}}
             className={depth === !!i ? "chosen" : ""}
           >
             {a}
           </button>
         ))}
       </div>
+      {world && <div className="dispatch glass">
+        <button disabled={!!loading} onClick={()=>{
+          const pos=camera.current?.getCenter();
+          if(pos) void deploy("Custom area",[pos.lng,pos.lat]);
+        }}>{retry?"Retry here":"Move fleet here"}</button>
+        <select aria-label="Follow vehicle" value={focus<s.vehicles.length?focus:0} onChange={e=>{setFocus(+e.target.value);follow(true);}}>
+          {s.vehicles.map((v,i)=><option key={v.id} value={i}>{v.id}</option>)}
+        </select>
+        <button disabled={!!loading || !s.city} className={following?"tracking":""} onClick={()=>follow(!following)}>{following?"Following":"Follow"}</button>
+      </div>}
       <div className="orbit glass">
         <button title="Rotate left" onClick={() => ctrl.current(-2)}>
           <RotateCcw size={16} />

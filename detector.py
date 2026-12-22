@@ -30,18 +30,23 @@ def fit_model(samples):
                            n_jobs=1).fit(samples)
 
 class Detector:
-    def __init__(self, model=None, map_matching=False):
+    def __init__(self, model=None, map_matching=False, streets=None):
         self.t = None
         self.bad = False
         self.good = 0
         self.radius = 3.0
         self.model = model if model is not None else provisional_model()
         self.map_matching = map_matching
+        self.streets = streets
         self.ml_score = None
 
     def feed(self, row):
         t = row["timestamp"]
         fix = None if row["latitude"] is None else xy(row["latitude"], row["longitude"])
+        if fix is not None and self.streets:
+            lng, lat = self.streets.center
+            fix = np.array([(row["longitude"]-lng)*self.streets.scale,
+                            (row["latitude"]-lat)*111000])
         heading = np.radians(row["heading"])
         if self.t is None:
             if fix is None:
