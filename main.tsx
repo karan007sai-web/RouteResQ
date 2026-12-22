@@ -9,6 +9,7 @@ import {
   Van,
   Radio,
   RadioTower,
+  Rewind,
   SatelliteDish,
   TriangleAlert,
   ScanLine,
@@ -446,16 +447,17 @@ function App() {
                       </span>
                     </div>
                     <div className="modes">
-                      {[Navigation, SatelliteDish, RadioTower].map(
+                      {[Navigation, SatelliteDish, RadioTower, Rewind].map(
                         (Icon, i) => {
-                          const mode = ["Normal", "Spoofing", "Jamming"][i];
+                          const mode = ["Normal", "Spoofing", "Jamming", "Replay"][i];
                           return (
                             <button
                               key={i}
                               className={
-                                ["ok", "amber", "danger"][i] +
+                                ["ok", "amber", "danger", "purple"][i] +
                                 (s.mode === mode ? " on" : "")
                               }
+                              aria-pressed={s.mode === mode}
                               onClick={() => send(mode)}
                             >
                               <Icon size={18} />
@@ -464,6 +466,7 @@ function App() {
                                   "Normal navigation",
                                   "GPS spoofing",
                                   "GPS jamming",
+                                  "GPS replay",
                                 ][i]
                               }
                               <span className="ml-auto">
@@ -485,7 +488,7 @@ function App() {
                       <details><summary>Individual targets · {s.targets.length} selected</summary>
                         <div className="target-list">{s.vehicles.map(v=><label key={v.id}><input type="checkbox" disabled={configBusy} checked={s.targets.includes(v.id)} onChange={e=>send("configure",{target_ids:e.target.checked?[...s.targets,v.id]:s.targets.filter(id=>id!==v.id)})}/>{v.id}</label>)}</div>
                       </details>
-                      <small>{s.affected_ids.length} currently affected · synthetic faults only</small>
+                      <small>{s.affected_ids.length} currently affected · {s.mode === "Replay" ? "Synthetic GPS delayed up to 4 s" : "synthetic faults only"}</small>
                     </div>
                     <div className="controls flex gap-2">
                       <button
@@ -576,7 +579,7 @@ function App() {
                 </div>
                 <div className="scores">
                   {Object.entries(s.detection).map(([name,d])=><article key={name}>
-                    <b>{name} F1</b><strong>{pct(d.f1)}</strong>
+                    <b>{name === "Replay" ? "GPS replay" : name} F1</b><strong>{pct(d.f1)}</strong>
                     <div>Precision {pct(d.precision)} · Recall {pct(d.recall)}</div>
                     <small>TP {d.tp} · FP {d.fp} · FN {d.fn} · TN {d.tn}</small>
                   </article>)}
