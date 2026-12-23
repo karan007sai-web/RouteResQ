@@ -1,0 +1,114 @@
+:root {
+  --cyan:#59efda;
+  --muted:#96aaa9;
+  --border:#21302f;
+  --tile:#0e1516;
+  --rail:72px;
+  --bar:66px;
+  background:#050909;
+  color:#eff6f5;
+}
+body {background:radial-gradient(ellipse at 48% 0%,#0a2122,transparent 58%),#040808;min-width:0}
+header {height:var(--bar);padding:0 19px;background:#050909;border-color:var(--border)}
+.brand {font-size:21px;gap:17px}
+.brand svg {width:34px}
+header h1 {margin-left:22px;padding-left:22px;border-left:1px solid #30403f;font-size:19px;letter-spacing:-.6px}
+header time {color:#d1dfde}
+.synthetic,.count,.review-button,.score-link {color:var(--cyan);background:#112422;border-color:#24433f}
+nav.flex {position:fixed;left:0;top:var(--bar);bottom:0;width:var(--rail);height:auto;flex-direction:column;align-items:center;margin:0;padding-top:14px;gap:12px;background:#050909;border-right:1px solid #162322}
+nav button {flex-direction:column;gap:5px;font-size:10px;width:58px;min-height:56px;border-radius:9px;background:#0f1515}
+nav button.active {background:linear-gradient(135deg,#104843,#0a1e1f);box-shadow:inset 0 0 0 1px #2c625b}
+nav .active:after {left:0;bottom:25%;width:2px;height:50%;box-shadow:0 0 12px #52f5db}
+.workspace {--gap:9px;margin-left:var(--rail);height:calc(100dvh - var(--bar));padding:12px;min-height:650px;grid-template-columns:minmax(0,1fr)}
+.live-workspace {grid-template-rows:minmax(0,1fr)}
+.dashboard {grid-template-columns:minmax(0,1fr) clamp(326px,26vw,408px)}
+.left {grid-template-rows:minmax(0,1fr) auto}
+.panel,.scores article,.summary span,.route-pair>div,.plot {
+  background:var(--tile);border-color:var(--border);border-radius:10px;box-shadow:none;
+}
+.title {font-size:14px;font-weight:550;gap:7px}
+.title>svg {width:17px}
+.city.panel {background:#081114;border-color:#294847}
+.city .glass {background:#081111f5;border-color:#29403e;color:#e1f3ef;border-radius:8px}
+.city .zone {background:#380f19f5;color:#ff9eab;border-color:#aa4153}
+.city .views select,.dispatch select,.fleet-config select,.controls button,.count {background:#192726;border-color:#304341}
+.city .views .chosen,.dispatch .tracking,.controls button:hover {background:#15423e}
+aside {grid-template-rows:auto auto minmax(130px,1fr);overflow-y:auto;scrollbar-width:thin}
+.trust-dial,.simulator,.fleet,.timeline {padding:12px 14px}
+.trust-dial {background:radial-gradient(ellipse at 50% 120%,#103332,transparent 68%),var(--tile)}
+.dial {position:relative;width:clamp(158px,21vh,225px);margin:0 auto;color:var(--tone)}
+.dial>div {position:absolute;bottom:0;inset-inline:0;text-align:center}
+.dial b {display:block;color:#fff;font-size:clamp(25px,3.4vh,38px);font-weight:400;line-height:1.2;letter-spacing:-1px}
+.dial small {font-size:11px}
+.simulator .modes {grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:10px 0}
+.simulator .modes button,.controls button {height:35px;font-size:12px;border-radius:6px}
+.simulator .modes button {padding:0 7px;gap:5px;font-size:11.5px}
+.modes button:not(.on):not(:hover) {background:#141e1e;border-color:#263332;color:#ccdbda}
+.modes button.on,.modes button:hover {background:color-mix(in srgb,var(--tone) 12%,#081211)}
+.modes span:empty {display:none}
+.modes svg {width:15px}
+.fleet-config {gap:6px;margin:10px 0}
+.fleet-config label {margin:0}
+.fleet-config small,.event time {color:#97aaa9}
+.fleet-config summary {color:var(--cyan)}
+.fleet-config select {padding:3px 8px}
+label,.event,.controls button {color:#bed0ce}
+.fleet {max-height:none;align-content:start;scrollbar-color:#345550 transparent}
+.vehicle {border-color:var(--border)}
+.readouts {display:grid;grid-template-columns:41% minmax(0,1fr);gap:var(--gap)}
+.readouts .metrics {grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.readouts .metric {padding:9px 12px;height:auto;min-height:80px;background:linear-gradient(110deg,#0e1415,#101b1b)}
+.readouts .metric label {font-size:11px;gap:5px;margin:0 0 7px}
+.readouts .metric b {font-size:24px;font-weight:430;line-height:1.1;letter-spacing:-1px}
+.readouts .metric em {color:var(--tone);font-size:14px}
+.readouts .metric>:not(:first-child),.readouts .position-budget {display:none}
+.timeline .title {flex-wrap:wrap;gap:6px;font-size:13px}
+.timeline .events {margin-top:6px}
+.timeline .event {grid-template-columns:62px 14px 72px minmax(0,1fr);font-size:12px;min-height:26px}
+.timeline .event time {font-size:11px}
+.timeline .event span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.incident-strip {display:flex;align-items:end;justify-content:end;gap:2px;height:34px;margin-top:5px;background:repeating-linear-gradient(90deg,#22333266 0 1px,transparent 1px 5%);border-bottom:1px solid #265550}
+.incident-strip span {width:1.4%;background:linear-gradient(#6ffff0,#1e726a)}
+@media(max-width:1150px) {
+  .workspace {height:auto;min-height:0}
+  .dashboard {grid-template-columns:100%}
+  .city:not(.expanded) {height:clamp(420px,56vh,700px)}
+  aside {grid-template-columns:1fr 1fr;grid-template-rows:auto auto}
+  .simulator {grid-area:1/1/3/2}
+  .fleet {max-height:225px}
+  header time {display:flex}
+}
+@media(max-width:840px) {
+  header {height:auto;flex-wrap:wrap;gap:8px;padding:10px}
+  header h1 {display:none}
+  .brand {gap:6px;font-size:17px}
+  .brand svg {width:26px;height:29px}
+  nav.flex {position:static;order:3;width:100%;flex-direction:row;gap:5px;border:none;padding:0}
+  nav button {flex:1;min-height:36px;flex-direction:row;font-size:11px}
+  nav .active:after {display:none}
+  .workspace {margin:0;padding:8px}
+  .readouts {grid-template-columns:100%}
+  .readouts .metrics {grid-template-columns:repeat(4,minmax(0,1fr))}
+  .workspace>.metrics {grid-template-columns:repeat(3,minmax(0,1fr))}
+  .secondary .scores,.secondary .charts {grid-template-columns:1fr}
+  .city.expanded {height:auto}
+}
+@media(max-width:680px) {
+  header time,.city .legend {display:none}
+  .workspace>.metrics,.readouts .metrics {grid-template-columns:repeat(2,minmax(0,1fr))}
+  aside {grid-template-columns:100%;grid-template-rows:auto auto auto}
+  .simulator {grid-area:auto}
+  .fleet {max-height:340px}
+  .city .maptitle {font-size:11px;gap:6px;padding:7px}
+  .city .views {top:50px;left:8px;right:auto}
+  .city .flight-note {top:96px;left:8px;max-width:75%;font-size:10px}
+  .city .orbit {bottom:8px}
+  .city .tools {right:6px}
+  .city .dispatch {bottom:55px;left:6px;gap:1px}
+  .dispatch button {font-size:11px;padding:6px}
+  .city .zone {font-size:10px;left:6px;bottom:103px;transform:none;top:auto}
+  .timeline .title {font-size:12px}
+  .timeline .title>svg {display:none}
+  .timeline .event,.secondary .event {grid-template-columns:57px 12px 66px minmax(0,1fr);font-size:11px}
+  .secondary {padding:10px}
+}
