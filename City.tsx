@@ -523,6 +523,30 @@ export function City({ s, select, update, replay }: { replay:boolean; s: State; 
       if (world) {
         camera.current=m;
         const map=m;
+        // Reuse the street tiles and their original zoom rules in both views.
+        map.once("style.load", () => {
+          if (disposed) return;
+          for (const layer of map.getStyle().layers) {
+            const key = ("source-layer" in layer ? layer["source-layer"] : "") + " " + layer.id;
+            const water = /water|ocean/i.test(key);
+            if (layer.type === "background") map.setPaintProperty(layer.id, "background-color", "#081114");
+            if (layer.type === "fill") {
+              const color = water ? "#063845" : /park|wood|grass|forest/i.test(key) ? "#10312c"
+                : /building/i.test(key) ? "#203338" : "#101c20";
+              map.setPaintProperty(layer.id, "fill-color", color);
+              map.setPaintProperty(layer.id, "fill-outline-color", color);
+            }
+            if (layer.type === "line") {
+              const color = water ? "#11606a" : /casing|outline/i.test(key) ? "#0a1517"
+                : /primary|motorway|trunk|major/i.test(key) ? "#52757a" : "#2b474d";
+              map.setPaintProperty(layer.id, "line-color", color);
+            }
+            if (layer.type === "symbol" && layer.layout?.["text-field"]) {
+              map.setPaintProperty(layer.id, "text-color", "#b3cdcd");
+              map.setPaintProperty(layer.id, "text-halo-color", "#071214");
+            }
+          }
+        });
         detach=flight(map,()=>tilted);
         if(!tilted) map.touchPitch.disable();
         let previous=0,slow=0;
@@ -554,7 +578,7 @@ export function City({ s, select, update, replay }: { replay:boolean; s: State; 
             map.addLayer({id:"route-buildings",type:"fill-extrusion",source:building.source,
               "source-layer":"building",minzoom:13.5,
               layout:{visibility:tilted?"visible":"none"},
-              paint:{"fill-extrusion-color":["interpolate",["linear"],["to-number",["coalesce",["get","render_height"],["get","height"],10],10],0,"#e0dace",25,"#c1ced7",80,"#8ba7bf"],
+              paint:{"fill-extrusion-color":["interpolate",["linear"],["to-number",["coalesce",["get","render_height"],["get","height"],10],10],0,"#1b3036",25,"#36565b",80,"#58878c"],
                 "fill-extrusion-opacity":1,"fill-extrusion-vertical-gradient":true,
                 "fill-extrusion-height":["max",3,["to-number",["coalesce",["get","render_height"],["get","height"],10],10]],
                 "fill-extrusion-base":["to-number",["get","render_min_height"],0]}},

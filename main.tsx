@@ -38,6 +38,7 @@ import { City } from "./City";
 import "@fontsource-variable/inter";
 import "@fontsource/ibm-plex-mono/500.css";
 import "./style.css";
+import "./operations.css";
 type Vehicle = {
   id: string;
   pos: number[];
@@ -239,7 +240,7 @@ function App() {
           <time>{clock(e.t)}</time>
           <i />
           <strong>{e.source}</strong>
-          <span>{e.message}</span>
+          <span title={e.message}>{e.message}</span>
         </div>
       ))}
     </div>
@@ -286,62 +287,10 @@ function App() {
       note: "Fleet maximum",
     },
   ];
-  return (
-    <>
-      <header className="flex items-center">
-        <div className="brand flex items-center">
-          <svg
-            width="37"
-            height="41"
-            viewBox="0 0 40 44"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="3"
-            strokeLinejoin="round"
-          >
-            <path d="M20 2L36 8V20Q35 33 20 41Q5 33 4 20V8Z" />
-            <path
-              d="M11 28L20 10L29 28L20 23Z"
-              fill="currentColor"
-              strokeWidth="1.5"
-            />
-          </svg>
-          <b>
-            Route<span>ResQ</span>
-          </b>
-        </div>
-        <nav className="flex h-full">
-          {[Map, ChartNoAxesCombined, History].map((Icon, i) => (
-            <button
-              key={i}
-              className={page === i ? "active" : ""}
-              onClick={() => {exitReview();show(i)}}
-            >
-              <Icon size={16} />
-              {pages[i]}
-            </button>
-          ))}
-        </nav>
-        <div className="ml-auto flex items-center gap-5">
-          <span className="synthetic">
-            <FlaskConical size={14} />
-            {replay ? "Replay · "+clock(s.t) : "Simulated fleet"}
-          </span>
-          <time>
-            <Clock3 size={15} />
-            {clock(s.t)}
-          </time>
-        </div>
-      </header>
-      {failed && (
-        <div className="failure">
-          Connection lost · Retrying simulation server
-        </div>
-      )}
-      <main className="workspace">
+  const overview = (
         <div className="metrics metrics-five grid grid-cols-5">
           {metrics.map(({ name, value, unit, icon: Icon, tone, note }, i) => (
-            <article className={"panel metric " + tone} key={name} title={note}>
+            !page && i === 0 ? null : <article className={"panel metric " + tone} key={name} title={note}>
               <div>
                 <label>
                   <Icon size={17} />
@@ -395,6 +344,64 @@ function App() {
             </article>
           ))}
         </div>
+  );
+  return (
+    <>
+      <header className="flex items-center">
+        <div className="brand flex items-center">
+          <svg
+            width="37"
+            height="41"
+            viewBox="0 0 40 44"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="3"
+            strokeLinejoin="round"
+          >
+            <path d="M20 2L36 8V20Q35 33 20 41Q5 33 4 20V8Z" />
+            <path
+              d="M11 28L20 10L29 28L20 23Z"
+              fill="currentColor"
+              strokeWidth="1.5"
+            />
+          </svg>
+          <b>
+            Route<span>ResQ</span>
+          </b>
+        </div>
+        <h1>{page ? pages[page] : "Fleet operations"}</h1>
+        <nav aria-label="Workspace" className="flex h-full">
+          {[Map, ChartNoAxesCombined, History].map((Icon, i) => (
+            <button
+              key={i}
+              aria-current={page === i ? "page" : undefined}
+              title={pages[i]}
+              className={page === i ? "active" : ""}
+              onClick={() => {exitReview();show(i)}}
+            >
+              <Icon size={19} />
+              <span>{pages[i]}</span>
+            </button>
+          ))}
+        </nav>
+        <div className="ml-auto flex items-center gap-5">
+          <span className="synthetic">
+            <FlaskConical size={14} />
+            {replay ? "Replay · "+clock(s.t) : "Simulated fleet"}
+          </span>
+          <time>
+            <Clock3 size={15} />
+            {clock(s.t)}
+          </time>
+        </div>
+      </header>
+      {failed && (
+        <div className="failure">
+          Connection lost · Retrying simulation server
+        </div>
+      )}
+      <main className={page ? "workspace" : "workspace live-workspace"}>
+        {page !== 0 && overview}
         <AnimatePresence mode="wait">
           <motion.div
             key={page}
@@ -407,6 +414,8 @@ function App() {
               <>
                 <div className="left">
                   <City s={s} select={select} replay={replay} update={next=>{exitReview();set(next,true)}} />
+                  <div className="readouts">
+                  {overview}
                   <section className="panel timeline">
                     {index!==null ? <div className="review">
                       <div className="title"><History/>Incident replay
@@ -431,11 +440,30 @@ function App() {
                         </button>
                         <button className="textlink" onClick={()=>show(2)}>View all <ArrowUpRight size={14}/></button>
                       </div>
+                      <div className="incident-strip" role="img" aria-label="Active incidents over recent samples, newest on the right">
+                        {s.stats.slice(-60).map((sample,i) => (
+                          <span key={i} title={sample[1]+" active incidents"}
+                            style={{height: 2 + 3 * sample[1]}} />
+                        ))}
+                      </div>
                       {events(3)}
                     </>}
                   </section>
+                  </div>
                 </div>
                 <aside>
+                  <section className={"panel trust-dial " + metrics[0].tone}>
+                    <div className="title"><ShieldCheck />Fleet GPS trust</div>
+                    <div className="dial">
+                      <svg viewBox="0 0 220 112" aria-hidden="true">
+                        <path d="M6 108a104 104 0 0 1 208 0" fill="none" stroke="#526664" strokeWidth="7" pathLength="160" strokeDasharray=".55 1.45" />
+                        <path d="M15 108a95 95 0 0 1 190 0" fill="none" stroke="#273735" strokeWidth="3" />
+                        <path d="M15 108a95 95 0 0 1 190 0" fill="none" stroke="currentColor" strokeWidth="3" pathLength="100" strokeDasharray={trust+" 100"} />
+                        <circle cx="15" cy="108" r="4" fill="currentColor" transform={"rotate("+trust*1.8+" 110 108)"} />
+                      </svg>
+                      <div><b>{trust}%</b><small>{metrics[0].note}</small></div>
+                    </div>
+                  </section>
                   <section className="panel simulator" inert={replay}>
                     <div className="title">
                       <SlidersHorizontal />
