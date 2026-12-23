@@ -98,6 +98,41 @@ class UpgradeTests(unittest.TestCase):
             self.assertEqual(len(server.sim.fleet),10)
         asyncio.run(run())
 
+    def test_zero_targets(self):
+        async def run():
+            for mode in ("Spoofing", "Jamming", "NaturalLoss"):
+                for empty in (server.Configuration(attack_count=0),
+                              server.Configuration(target_ids=[])):
+                    with self.subTest(mode=mode, empty=empty):
+                        server.sim = Simulation(2)
+                        await server.command(mode)
+                        for _ in range(4):
+                            before = await server.command("tick")
+                        self.assertTrue(before["affected_ids"])
+                        await server.command("pause")
+                        state = await server.configure(empty)
+                        self.assertTrue(state["paused"])
+                        self.assertEqual(state["mode"], "Normal")
+                        self.assertEqual(state["affected_ids"], [])
+                        self.assertEqual(state["zones"], [])
+                        self.assertIsNone(state["zone"])
+                        self.assertEqual(state["cluster_count"], 0)
+                        self.assertEqual(state["stats"], before["stats"])
+                        self.assertEqual((await server.command(mode))["mode"], "Normal")
+                        await server.command("resume")
+                        for _ in range(3):
+                            state = await server.command("tick")
+                        self.assertEqual(state["stats"][-1][:2], [100, 0])
+                        await server.configure(server.Configuration(attack_count=1))
+                        self.assertEqual((await server.command("tick"))["mode"], "Normal")
+                        await server.command(mode)
+                        self.assertEqual((await server.command("tick"))["affected_ids"], ["AMB-01"])
+        original = server.sim
+        try:
+            asyncio.run(run())
+        finally:
+            server.sim = original
+
     def test_map(self):
         np.testing.assert_allclose(match([45,4],np.pi/2),[45,0])
         np.testing.assert_allclose(match([75,75],np.pi/2),[75,75])
