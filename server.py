@@ -10,9 +10,9 @@ app = FastAPI()
 sim = Simulation()
 
 class Configuration(BaseModel):
-    fleet_size: int | None = Field(default=None, ge=1, le=25)
-    attack_count: int | None = Field(default=None, ge=0, le=25)
-    target_ids: list[str] | None = Field(default=None, max_length=25)
+    fleet_size: int | None = Field(default=None, ge=1, le=10)
+    attack_count: int | None = Field(default=None, ge=0, le=10)
+    target_ids: list[str] | None = Field(default=None, max_length=10)
 
 @app.get("/api/state")
 async def state():

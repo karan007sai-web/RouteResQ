@@ -1,3 +1,4 @@
+import { markerLayout } from "./markerLayout";
 import React, { useEffect, useRef, useState } from "react";
 import {cities, readStreets, type Center} from "./cityRoads";
 import { flight } from "./flight";
@@ -518,6 +519,7 @@ export function City({ s, select, update, replay }: { replay:boolean; s: State; 
     camera.current?.easeTo({center:[lng+active.pos[0]*150/(111320*Math.cos(lat*Math.PI/180)),lat+active.pos[1]*150/111000],duration:650,zoom:16});
   },[following,focus,s.t,world]);
   const p = project?.p;
+  const markers = p ? markerLayout(s.vehicles,p,world) : [];
   return (
     <section ref={root} className={"city panel " + (replay?"review-map ":"") + (full ? "expanded " : "") + (s.vehicles.length>10 ? "dense " : "") + (world?"real-map":"")}>
       <div ref={host} className="absolute inset-0 cursor-grab" />
@@ -598,7 +600,7 @@ export function City({ s, select, update, replay }: { replay:boolean; s: State; 
             );
           })}
           {s.vehicles.map((v, i) => {
-            const [x, y] = p(v.pos[0], v.pos[1]);
+            const {x,y,angle,labelBelow} = markers[i];
             return (
               <button
                 key={v.id}
@@ -606,18 +608,8 @@ export function City({ s, select, update, replay }: { replay:boolean; s: State; 
                 onClick={() => {setFocus(i);select(i);}}
                 style={{ left: x, top: y, color: v.dr ? "#ff596a" : (v.id.startsWith("AMB") ? colors[0] : v.id.startsWith("TRK") ? colors[1] : colors[4]) }}
               >
-                <b>{v.id}</b>
-                <VehicleArt
-                  id={v.id}
-                  angle={(() => {
-                    const r = (v.heading * Math.PI) / 180;
-                    const [u, w] = p(
-                      v.pos[0] + 0.1 * Math.sin(r),
-                      v.pos[1] + 0.1 * Math.cos(r),
-                    );
-                    return (Math.atan2(u - x, y - w) * 180) / Math.PI;
-                  })()}
-                />
+                <b style={labelBelow?{top:48,bottom:"auto"}:undefined}>{v.id}</b>
+                <VehicleArt id={v.id} angle={angle}/>
               </button>
             );
           })}

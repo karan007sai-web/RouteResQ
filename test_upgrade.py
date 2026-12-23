@@ -10,7 +10,7 @@ import server
 
 class UpgradeTests(unittest.TestCase):
     def test_fleet_bounds_and_modes(self):
-        for size in (1, 5, 25):
+        for size in (1, 5, 10):
             s=Simulation(size)
             for mode in ("Normal","Spoofing","Jamming","NaturalLoss"):
                 s.configure_targets([s.fleet[-1].id])
@@ -24,7 +24,7 @@ class UpgradeTests(unittest.TestCase):
             s.set_mode("Normal")
             for _ in range(4): s.tick()
             self.assertFalse(any(v.d.bad for v in s.fleet))
-        for size in (0,26):
+        for size in (0,11):
             with self.assertRaises(ValueError): Simulation(size)
 
     def test_environment_passage(self):
@@ -80,22 +80,22 @@ class UpgradeTests(unittest.TestCase):
     def test_config(self):
         async def run():
             server.sim=Simulation()
-            s=await server.configure(server.Configuration(fleet_size=25,attack_count=25))
-            self.assertEqual(len(s["targets"]),25)
+            s=await server.configure(server.Configuration(fleet_size=10,attack_count=10))
+            self.assertEqual(len(s["targets"]),10)
             s=await server.command("Jamming")
             for _ in range(4): s=await server.command("tick")
-            self.assertEqual(len(s["affected_ids"]),25)
-            self.assertEqual(len(s["vehicles"]),25)
+            self.assertEqual(len(s["affected_ids"]),10)
+            self.assertEqual(len(s["vehicles"]),10)
             json.dumps(jsonable_encoder(s),allow_nan=False)
             s=await server.configure(server.Configuration(target_ids=[]))
             self.assertEqual(s["targets"],[])
             s=await server.command("reset")
-            self.assertEqual(len(s["vehicles"]),25)
+            self.assertEqual(len(s["vehicles"]),10)
             for bad in (server.Configuration(fleet_size=1,attack_count=2), server.Configuration(target_ids=["missing"])):
                 with self.assertRaises(Exception) as err:
                     await server.configure(bad)
                 self.assertEqual(err.exception.status_code,422)
-            self.assertEqual(len(server.sim.fleet),25)
+            self.assertEqual(len(server.sim.fleet),10)
         asyncio.run(run())
 
     def test_map(self):

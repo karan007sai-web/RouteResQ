@@ -1,3 +1,4 @@
+import datasetResults from "./dataset_results.json";
 import { record, incidentStart } from "./replay";
 import React, { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
@@ -262,7 +263,7 @@ function App() {
     {
       name: "Vehicles online",
       value: s.vehicles.length,
-      unit: "/ 25",
+      unit: "/ 10",
       icon: Radio,
       tone: "info",
       note: "Connected",
@@ -481,7 +482,7 @@ function App() {
                     </div>
                     <div className="fleet-config">
                       <label>Fleet size <select aria-label="Fleet size" value={s.vehicles.length} disabled={configBusy} onChange={e => {select(-1); send("configure", {fleet_size:Number(e.target.value)});}}>
-                        {Array.from({length:25},(_,i)=><option key={i+1}>{i+1}</option>)}
+                        {Array.from({length:10},(_,i)=><option key={i+1}>{i+1}</option>)}
                       </select></label>
                       <small>Changing fleet size starts a new normal drive.</small>
                       <label>Affected vehicles <select aria-label="Affected vehicles" value={s.targets.length} disabled={configBusy} onChange={e=>send("configure",{attack_count:Number(e.target.value)})}>
@@ -587,6 +588,17 @@ function App() {
                   </article>)}
                 </div>
                 <p>Synthetic observations since reset. Each fault is compared with all normal readings. A dash means no positive samples yet or an undefined ratio.</p>
+                <details>
+                  <summary className="cursor-pointer">Synthetic dataset · held-out test F1 {pct(datasetResults.scores.Overall.f1)}</summary>
+                  <p>Isolation Forest trained on 14 normal drives. Separate test across {datasetResults.scenarios} scenarios and {datasetResults.samples.toLocaleString()} observations, including mixed faults. Natural loss has no dataset examples.</p>
+                  <div className="scores">
+                    {Object.entries(datasetResults.scores).map(([name,d])=><article key={name}>
+                      <b>{name} test F1</b><strong>{pct(d.f1)}</strong>
+                      <div>Precision {pct(d.precision)} · Recall {pct(d.recall)}</div>
+                      <small>TP {d.tp} · FP {d.fp} · FN {d.fn} · TN {d.tn}</small>
+                    </article>)}
+                  </div>
+                </details>
                 <div className="charts">
                   <Plot s={s} field={0} />
                   <Plot s={s} field={4} />
