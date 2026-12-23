@@ -1,6 +1,6 @@
 import { mapPlane } from "./mapPlane";
 import { drawVehicle } from "./vehicle3d";
-import { markerLayout } from "./markerLayout";
+import { markerLayout, routeMotion } from "./markerLayout";
 import React, { useEffect, useRef, useState } from "react";
 import {cities, readStreets, type Center} from "./cityRoads";
 import { flight } from "./flight";
@@ -254,6 +254,56 @@ function paint(
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, w, h);
 }
+// Only the markers animate between sensor ticks. Map geometry stays cached.
+function MovingFleet({s,project,world,depth,focus,replay,pick}:{
+  s:State;project:{p:Projection;pitch:number;bearing:number};world:boolean;
+  depth:boolean;focus:number;replay:boolean;pick:(i:number)=>void
+}){
+  const previous=useRef(s);
+  const [cars,setCars]=useState(s.vehicles);
+  React.useLayoutEffect(()=>{
+    const last=previous.current;
+    previous.current=s;
+    if(replay || s.paused || s.t!==last.t+1 || s.city!==last.city ||
+       s.vehicles.length!==last.vehicles.length || s.center.some((x,i)=>x!==last.center[i]) ||
+       window.matchMedia("(prefers-reduced-motion: reduce)").matches){
+      setCars(s.vehicles);
+      return;
+    }
+    const paths=s.vehicles.map((v,i)=>routeMotion(last.vehicles[i].pos,v.crossed??[],v.pos,v.heading));
+    const start=performance.now();
+    let frame=0, painted=-Infinity;
+    const render=(now:number)=>{
+      const t=Math.min(1,(now-start)/1000);
+      if(now-painted>=30 || t>=1){
+        setCars(s.vehicles.map((v,i)=>({...v,...paths[i](t)})));
+        painted=now;
+      }
+      if(t<1) frame=requestAnimationFrame(render);
+    };
+    frame=requestAnimationFrame(render);
+    return ()=>cancelAnimationFrame(frame);
+  },[s,replay]);
+  const markers=markerLayout(cars,project.p,world,depth);
+  return <>{cars.map((v, i) => {
+            const {x,y,angle,labelBelow,compact} = markers[i];
+            return (
+              <button
+                key={v.id}
+                className={"marker "+(focus===i?"tracked":"")}
+                onClick={() => {pick(i);}}
+                style={{ transition:"none", left: x, top: y, color: v.dr ? "#ff596a" : (v.id.startsWith("AMB") ? colors[0] : v.id.startsWith("TRK") ? colors[1] : colors[4]) }}
+              >
+                <b style={labelBelow?{top:48,bottom:"auto"}:undefined}>{v.id}</b>
+                <span style={{display:"flex",transform:compact?"scale(.52)":"none",transition:"transform .15s"}}>
+                {depth && project ? <VehicleModel id={v.id}
+                  yaw={Math.round((v.heading+(world?-1:1)*project.bearing)/2)*2}
+                  pitch={Math.round(project.pitch)}/> : <VehicleArt id={v.id} angle={angle}/>}</span>
+              </button>
+            );
+          })}</>;
+}
+
 export function City({ s, select, update, replay }: { replay:boolean; s: State; select: (i: number) => void; update:(s:State)=>void }) {
   const origin=useRef<Center>(s.center);
   const [loading,setLoading]=useState("");
@@ -571,7 +621,7 @@ export function City({ s, select, update, replay }: { replay:boolean; s: State; 
     camera.current?.easeTo({center:[lng+active.pos[0]*150/(111320*Math.cos(lat*Math.PI/180)),lat+active.pos[1]*150/111000],duration:650,zoom:16});
   },[following,focus,s.t,world]);
   const p = project?.p;
-  const markers = p ? markerLayout(s.vehicles,p,world,depth) : [];
+
   return (
     <section ref={root} className={"city panel " + (replay?"review-map ":"") + (full ? "expanded " : "") + (s.vehicles.length>10 ? "dense " : "") + (world?"real-map":"")}>
       <div ref={host} className="absolute inset-0 cursor-grab" />
@@ -651,22 +701,8 @@ export function City({ s, select, update, replay }: { replay:boolean; s: State; 
               </span>
             );
           })}
-          {s.vehicles.map((v, i) => {
-            const {x,y,angle,labelBelow} = markers[i];
-            return (
-              <button
-                key={v.id}
-                className={"marker "+(focus===i?"tracked":"")}
-                onClick={() => {setFocus(i);select(i);}}
-                style={{ left: x, top: y, color: v.dr ? "#ff596a" : (v.id.startsWith("AMB") ? colors[0] : v.id.startsWith("TRK") ? colors[1] : colors[4]) }}
-              >
-                <b style={labelBelow?{top:48,bottom:"auto"}:undefined}>{v.id}</b>
-                {depth && project ? <VehicleModel id={v.id}
-                  yaw={Math.round((v.heading+(world?-1:1)*project.bearing)/2)*2}
-                  pitch={Math.round(project.pitch)}/> : <VehicleArt id={v.id} angle={angle}/>}
-              </button>
-            );
-          })}
+          <MovingFleet s={s} project={project!} world={world} depth={depth} focus={focus}
+            replay={replay} pick={i=>{setFocus(i);select(i);}}/>
         </>
       )}
       <div className="maptitle glass flex items-center gap-2">

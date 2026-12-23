@@ -22,7 +22,8 @@ for(const lat of [12.97,19.08,51.5]) for(const angle of [0,.4,2.1]) for(const pi
   }
   const cars=[0,180].map(heading=>({pos:[0,0],speed:45,heading}));
   const [a,b]=markerLayout(cars,fast,true,true);
-  assert.ok(Math.hypot(a.x-b.x,a.y-b.y)>35);
+  assert.ok(a.compact && b.compact);
+  assert.ok(Math.hypot(a.x-b.x,a.y-b.y)>19.9);
 }
 assert.ok(maxError<.01);
 assert.equal(calls,27*5);
