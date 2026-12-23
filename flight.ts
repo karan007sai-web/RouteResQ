@@ -1,7 +1,7 @@
 import type { Map } from "maplibre-gl";
 
 // Screen-relative flight follows the current bearing. Focus stays on the map.
-export function flight(map: Map, depth: boolean) {
+export function flight(map: Map, depth: ()=>boolean) {
   const canvas = map.getCanvas();
   const held = new Set<string>();
   let frame = 0, last = 0;
@@ -14,7 +14,7 @@ export function flight(map: Map, depth: boolean) {
     const center = map.unproject([c.x+speed*axis("d","a"), c.y+speed*axis("s","w")]);
     map.jumpTo({center, bearing:map.getBearing()+dt*65*axis("e","q"),
       zoom:Math.min(19, Math.max(1,map.getZoom()+dt*1.6*axis("f","r"))),
-      pitch:depth ? Math.max(0,Math.min(80,map.getPitch()+dt*45*axis("i","k"))) : 0});
+      pitch:depth() ? Math.max(0,Math.min(60,map.getPitch()+dt*45*axis("i","k"))) : 0});
     frame = requestAnimationFrame(move);
   }
   function stop() {
