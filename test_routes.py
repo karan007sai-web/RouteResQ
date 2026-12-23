@@ -4,6 +4,7 @@ from fastapi.encoders import jsonable_encoder
 from tempfile import TemporaryDirectory
 from pathlib import Path
 from simulation import Simulation, norm, path, point
+from streets import Streets
 from dataset import read
 from generate import generate
 from detector import Detector
@@ -47,8 +48,65 @@ class Tests(unittest.TestCase):
                 s.tick()
             self.assertIsNone(s.zone)
 
+    def test_automatic_street_recovery(self):
+        roads = Streets("test", (77, 13), [(0,0,400,0), (400,0,800,0), (800,0,1200,0)])
+        for mode in ("Spoofing", "Jamming"):
+            s = Simulation(1, roads)
+            s.set_mode(mode)
+            s.tick()
+            center = s.zone.copy()
+            self.assertEqual(s.stats[-1][:2], [0, 1])
+            for _ in range(25):
+                s.tick()
+                if norm(s.fleet[0].truth - center) > s.zone_radius:
+                    break
+                self.assertEqual(s.mode, mode)
+            self.assertEqual(s.mode, "Normal")
+            self.assertEqual(s.state()["affected_ids"], [])
+            self.assertFalse(s.zones)
+            self.assertEqual(s.stats[-1][:2], [100, 1])
+            s.tick()
+            s.tick()
+            self.assertEqual(s.stats[-1][:2], [100, 0])
+            self.assertEqual(s.stats[-1][4], 100)
+            self.assertIn(0, [sample[0] for sample in s.stats])
+            s.set_mode(mode)
+            s.tick()
+            self.assertEqual(s.stats[-1][:2], [0, 1])
+
+    def test_staggered_exit_and_pause(self):
+        s = Simulation(2)
+        s.set_mode("Spoofing")
+        for _ in range(50):
+            s.tick()
+            if s.exited:
+                break
+        self.assertEqual(len(s.exited), 1)
+        self.assertEqual(s.mode, "Spoofing")
+        self.assertEqual(set(s.state()["affected_ids"]), set(s.targets) - s.exited)
+        s.paused = True
+        before = list(s.stats)
+        s.tick()
+        self.assertEqual(s.stats, before)
+        s.paused = False
+        for _ in range(15):
+            s.tick()
+        self.assertEqual(s.mode, "Normal")
+        self.assertEqual(s.stats[-1][:2], [100, 0])
+
+    def test_lone_grid_vehicle_recovers_without_cluster(self):
+        s = Simulation(1)
+        s.set_mode("Jamming")
+        for _ in range(30):
+            s.tick()
+        self.assertEqual(s.mode, "Normal")
+        self.assertEqual(s.stats[-1][:2], [100, 0])
+
     def test_position_availability(self):
         s = Simulation()
+        # Keep targets inside the zone for this prolonged outage test.
+        for v in s.fleet[:2]:
+            v.speed = 1
         self.assertEqual(s.stats[-1][4], 100)
         s.set_mode("Jamming")
         for _ in range(5):
