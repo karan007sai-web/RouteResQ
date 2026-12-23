@@ -1,13 +1,44 @@
 from typing import Literal, Annotated
 from streets import Streets
 from pathlib import Path
-from fastapi import FastAPI, HTTPException
+from collections import OrderedDict
+from time import monotonic
+from uuid import UUID
+from fastapi import FastAPI, HTTPException, Header, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from simulation import Simulation
 
 app = FastAPI()
-sim = Simulation()
+class Session:
+    def __init__(self):
+        self.sim = Simulation()
+        self.last_used = monotonic()
+
+
+# One Render worker. Each handler runs without yielding during mutation.
+SessionID = Annotated[UUID | None, Header(alias="X-RouteResQ-Session")]
+default = Session()  # Compatibility for scripts without the browser header.
+sessions: OrderedDict[UUID, Session] = OrderedDict()
+MAX_SESSIONS = 32
+IDLE_SECONDS = 1800
+
+
+def session(key):
+    if key is None:
+        return default
+    now = monotonic()
+    while sessions and now - next(iter(sessions.values())).last_used >= IDLE_SECONDS:
+        sessions.popitem(last=False)
+    current = sessions.pop(key, None)
+    if current is None:
+        if len(sessions) >= MAX_SESSIONS:
+            sessions.popitem(last=False)
+        current = Session()
+    current.last_used = now
+    sessions[key] = current
+    return current
+
 
 class Configuration(BaseModel):
     fleet_size: int | None = Field(default=None, ge=1, le=10)
@@ -15,12 +46,14 @@ class Configuration(BaseModel):
     target_ids: list[str] | None = Field(default=None, max_length=10)
 
 @app.get("/api/state")
-async def state():
-    return sim.state()
+async def state(response: Response, key: SessionID = None):
+    response.headers["Cache-Control"] = "no-store"
+    return session(key).sim.state()
 
 @app.post("/api/configure")
-async def configure(config: Configuration):
-    global sim
+async def configure(config: Configuration, key: SessionID = None):
+    current = session(key)
+    sim = current.sim
     # Fleet resize intentionally resets the simulated drive; target updates
     # preserve the drive. Validate before replacing shared state.
     candidate = Simulation(config.fleet_size, sim.streets) if config.fleet_size is not None and config.fleet_size != len(sim.fleet) else sim
@@ -36,7 +69,7 @@ async def configure(config: Configuration):
             candidate.configure_targets(targets)
         except ValueError as exc:
             raise HTTPException(422, str(exc))
-    sim = candidate
+    current.sim = sim = candidate
     return sim.state()
 
 Coord = Annotated[int, Field(ge=-1600, le=1600)]
@@ -46,8 +79,9 @@ class RoadRequest(BaseModel):
     edges: list[tuple[Coord,Coord,Coord,Coord]] = Field(min_length=3, max_length=2400)
 
 @app.post("/api/streets")
-async def streets(data: RoadRequest):
-    global sim
+async def streets(data: RoadRequest, key: SessionID = None):
+    current = session(key)
+    sim = current.sim
     try:
         graph = Streets(data.city, data.center, data.edges)
     except ValueError as exc:
@@ -57,25 +91,27 @@ async def streets(data: RoadRequest):
     candidate.set_mode(sim.mode)
     candidate.paused = sim.paused
     candidate.log("Fleet", "New drive · "+data.city, "info")
-    sim = candidate
+    current.sim = sim = candidate
     return sim.state()
 
 @app.post("/api/grid")
-async def grid():
-    global sim
+async def grid(key: SessionID = None):
+    current = session(key)
+    sim = current.sim
     candidate = Simulation(len(sim.fleet))
     candidate.configure_targets(sim.targets)
     candidate.set_mode(sim.mode)
     candidate.paused = sim.paused
-    sim = candidate
+    current.sim = sim = candidate
     return sim.state()
 
 @app.post("/api/{action}")
-async def command(action: Literal["Normal","Spoofing","Jamming","NaturalLoss","pause","resume","reset","tick"]):
-    global sim
+async def command(action: Literal["Normal","Spoofing","Jamming","NaturalLoss","pause","resume","reset","tick"], key: SessionID = None):
+    current = session(key)
+    sim = current.sim
     if action == "reset":
         size, targets = len(sim.fleet), sim.targets
-        sim = Simulation(size, sim.streets)
+        current.sim = sim = Simulation(size, sim.streets)
         sim.configure_targets(targets)
     elif action == "tick":
         sim.tick()
