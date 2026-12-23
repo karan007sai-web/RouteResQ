@@ -21,6 +21,19 @@ class StreetTests(unittest.TestCase):
             self.assertLess(abs(state["vehicles"][0]["row"]["longitude"]-center[0]),.01)
             self.assertFalse(any(v.d.bad for v in s.fleet))
 
+    def test_short_edges_turns_and_reverse_use_full_distance(self):
+        roads=Streets("turns",(77,13),[(0,0,4,0),(4,0,4,5),(4,5,12,5),(12,5,12,28)])
+        sim=Simulation(1,roads)
+        car=sim.fleet[0]
+        for _ in range(20):
+            start=car.truth.copy()
+            sim.tick()
+            points=[start,*[(x*150,y*150) for x,y in car.output()["crossed"]],car.truth]
+            self.assertAlmostEqual(sum(math.dist(a,b) for a,b in zip(points,points[1:])),car.speed)
+            a,b=car.trail[-1],car.node
+            self.assertAlmostEqual(math.dist(a,car.d.pos)+math.dist(car.d.pos,b), math.dist(a,b))
+            self.assertFalse(car.d.bad)
+
     def test_no_graph(self):
         with self.assertRaises(ValueError):
             Streets("test",(0,0),[(1,1,2,2)])

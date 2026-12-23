@@ -41,6 +41,7 @@ import "./style.css";
 type Vehicle = {
   id: string;
   pos: number[];
+  crossed?: number[][];
   speed: number;
   heading: number;
   score: number;
@@ -684,7 +685,7 @@ function App() {
               {v.dr && <p>GPS withheld · {v.good}/3 consistent fixes</p>}
               <dl>
                 {Object.entries({
-                  "Independent speed": v.speed + " km/h",
+                  "Independent speed": Math.round(Number(v.row.speed)*3.6) + " km/h",
                   Heading: v.heading + "°",
                   "Isolation Forest score": v.ml_score === null ? "Skipped for this fix" : v.ml_score.toFixed(3),
                   "Estimated uncertainty": "± " + v.error + " m",

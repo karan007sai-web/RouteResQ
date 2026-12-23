@@ -82,20 +82,36 @@ class Vehicle:
         )
 
     def advance(self, zone):
-        if norm(point(self.node) - self.truth) < 0.001:
-            if self.node == self.goal:
-                self.goal, self.start = self.start, self.goal
-            self.plan(zone)
-            self.trail = (self.trail + [list(self.node)])[-12:]
-            self.node = self.route[1]
-            self.route = self.route[1:]
-            self.normal = (
-                self.normal[1:]
-                if self.normal[1] == self.node
-                else path(self.node, self.goal)
-            )
-        dv = point(self.node) - self.truth
-        self.truth += dv * min(1, self.speed / norm(dv))
+        # Consume the full one-second distance even on short street segments.
+        self.crossed = []
+        remaining = self.speed
+        while remaining > 1e-8:
+            end = np.asarray(self.node, dtype=float) if self.d.streets else point(self.node)
+            delta = end - self.truth
+            distance = norm(delta)
+            if distance < 1e-8:
+                self._next_segment(zone)
+                continue
+            if distance > remaining:
+                self.truth += delta * (remaining / distance)
+                break
+            self.truth = end.copy()
+            remaining -= distance
+            if remaining > 1e-8:
+                self.crossed.append((end / 150).tolist())
+
+    def _next_segment(self, zone):
+        if self.node == self.goal:
+            self.goal, self.start = self.start, self.goal
+        self.plan(zone)
+        self.trail = (self.trail + [list(self.node)])[-12:]
+        self.node = self.route[1]
+        self.route = self.route[1:]
+        self.normal = (
+            self.normal[1:]
+            if self.normal[1] == self.node
+            else path(self.node, self.goal)
+        )
 
     def measure(self, t, attack):
         prev = self.heading
@@ -132,6 +148,17 @@ class Vehicle:
         )
         self.previous = sensor
         self.d.feed(self.row)
+        # Match only to the scheduled segment. A nearby parallel or previous
+        # segment can otherwise win at turns and pin the estimate behind us.
+        if t and self.trail:
+            scale = 1 if streets else 150
+            a = np.asarray(self.trail[-1],dtype=float)*scale
+            edge = np.asarray(self.node,dtype=float)*scale - a
+            if edge @ edge > 0:
+                ratio = np.clip((self.d.x[:2]-a) @ edge / (edge @ edge),0,1)
+                projected = a + ratio*edge
+                if norm(projected-self.d.x[:2]) <= 18:
+                    self.d.pos = projected
         self.history = (self.history + [self.d.score])[-40:]
 
     def output(self):
@@ -140,8 +167,11 @@ class Vehicle:
         return dict(
             id=self.id,
             pos=(d.pos / 150).tolist(),
+            crossed=getattr(self, "crossed", []),
             ml_score=d.ml_score,
-            speed=round(self.row["speed"] * 3.6),
+            # The simulated odometer counts the full turn, whereas the
+            # filter uses the net motion vector between consecutive fixes.
+            speed=round(self.speed * 3.6),
             heading=self.heading,
             score=d.score,
             reason=d.reason,
@@ -206,37 +236,20 @@ class StreetVehicle(Vehicle):
                 self.detour = True
                 self.original = self.normal[:]
 
-    def advance(self, zones):
-        if math.dist(self.node, self.truth) < .001:
-            if self.node == self.goal:
-                self.goal, self.start = self.start, self.goal
-                self.plan(zones)
-            if self.detour and self.route == self.normal and self.node in self.original:
-                self.detour = False
-                self.original = []
-            self.trail = (self.trail+[self.node])[-10:]
-            self.route = self.route[1:]
-            self.node = self.route[0]
-            self.normal = (self.normal[1:] if self.normal[1] == self.node
-                           else self.streets.path(self.node, self.goal))
-            if self.warn and not self.detour:
-                self.warn = any(exposure(a,b,zones) for a,b in zip(self.trail[-1:]+self.route,self.route))
-        delta = self.node-self.truth
-        self.truth += delta*min(1, self.speed/norm(delta))
-
-    def measure(self, t, attack):
-        super().measure(t, attack)
-        # Project the EKF estimate onto nearby segments of the scheduled road.
-        line = self.trail[-2:] + self.route[:3]
-        best = 18.
-        estimate = self.d.pos
-        for a,b in zip(line,line[1:]):
-            direction = np.subtract(b,a)
-            ratio = (estimate-a)@direction / (direction@direction)
-            projection = a+max(0,min(1,ratio))*direction
-            distance = norm(projection-estimate)
-            if distance < best:
-                self.d.pos, best = projection, distance
+    def _next_segment(self, zones):
+        if self.node == self.goal:
+            self.goal, self.start = self.start, self.goal
+            self.plan(zones)
+        if self.detour and self.route == self.normal and self.node in self.original:
+            self.detour = False
+            self.original = []
+        self.trail = (self.trail+[self.node])[-10:]
+        self.route = self.route[1:]
+        self.node = self.route[0]
+        self.normal = (self.normal[1:] if self.normal[1] == self.node
+                       else self.streets.path(self.node, self.goal))
+        if self.warn and not self.detour:
+            self.warn = any(exposure(a,b,zones) for a,b in zip(self.trail[-1:]+self.route,self.route))
 
     def output(self):
         out = super().output()
@@ -264,6 +277,7 @@ class Simulation:
         for i in range(5,10):
             x, y = (i*3)%13-6, (i*2)%9-4
             specs.append((f"{['AMB','TRK','VAN'][i%3]}-{i+1:02}", (x,y), (-x if x else 6,-y), (x,y), 8+i%6))
+        specs = [(*spec[:-1], spec[-1]*1.2) for spec in specs]
         self.fleet = [StreetVehicle(s, streets, i) if streets else Vehicle(s)
                       for i,s in enumerate(specs[:fleet_size])]
         # Default nearby targets preserve the existing demo. No ground truth is
