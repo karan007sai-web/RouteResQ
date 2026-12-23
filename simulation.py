@@ -330,6 +330,9 @@ class Simulation:
         self.log(v.id, "Left risk area · Checking GPS fixes", "info")
 
     def set_mode(self, mode):
+        if mode != "Normal" and not self.targets:
+            self.log("Simulator", "Select at least one vehicle to start a scenario", "info")
+            return
         if self.mode == mode:
             return
         self.mode = mode
@@ -345,7 +348,14 @@ class Simulation:
         if len(ids) != len(set(ids)) or not set(ids) <= known:
             raise ValueError("Targets must be unique existing vehicle IDs")
         self.targets = list(ids)
-        self.start_scenario()
+        if not self.targets:
+            # Stop injection immediately, even while paused. Keep detector
+            # history intact until fresh GPS readings confirm recovery.
+            self.set_mode("Normal")
+            self.reports.clear()
+            self.update_zones()
+        else:
+            self.start_scenario()
         self.log("Simulator", f"{len(ids)} synthetic targets configured", "info")
 
     def environment(self, vehicle_id):
@@ -404,6 +414,10 @@ class Simulation:
             for k, r in self.reports.items()
             if self.t - r[0] < 35 or next(v for v in self.fleet if v.id == k).d.bad
         }
+        self.update_zones()
+        self.record()
+
+    def update_zones(self):
         # DBSCAN over distinct vehicle reports; only estimated report positions.
         new = []
         reports = sorted(self.reports.items())
@@ -428,7 +442,6 @@ class Simulation:
                 if v.warn:
                     self.log(v.id, "Approaching risk area" + (" · Route changed" if v.normal != v.route else " · No lower-exposure route"), "warn")
             self.log("Network", f"{len(new)} suspected zone(s) · {len(reports)} reports" if new else "Zones expired", "danger" if new else "ok")
-        self.record()
 
     def record(self):
         self.stats = (
