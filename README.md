@@ -1,6 +1,6 @@
 # RouteResQ — Collaborative GPS Resilience for Road Transport
 
-A selection-round demo of 1–25 simulated vehicles responding to inconsistent or missing GPS. The road network and buildings are fictional and centred near Bengaluru. All sensor readings, incident reports and performance metrics are synthetic. There is no hardware access, radio transmission, real navigation guidance or live traffic feed.
+A selection-round demo of 1–10 simulated vehicles responding to inconsistent or missing GPS. The road network and buildings are fictional and centred near Bengaluru. All sensor readings, incident reports and performance metrics are synthetic. There is no hardware access, radio transmission, real navigation guidance or live traffic feed.
 
 ## Run the bundled demo
 
@@ -24,8 +24,8 @@ A mode chosen during pause takes effect on the next tick. Choose the number of a
 ## How the prototype works
 
 - **Frontend** — main.tsx uses React, TypeScript, Tailwind CSS and Framer Motion. City.tsx uses the MapLibre GL JS camera for projection and interaction. A seeded canvas layer draws the pitched city and is cached between camera changes. SVG paths and CSS interpolation move the fleet. Select 2D for flat roads. A canvas projection supports dragging and zoom buttons without WebGL2. The offline demo grid needs no tile service.
-- **Simulation** — World map street segments or a fictional 150 m demo grid with up to 25 vehicles. Synthetic GPS faults modify only simulated observations. The simulator owns truth and attack configuration; the detector receives sensor rows only.
-- **Trust and EKF** — three-state position/heading filter uses independent speed, heading, and gyro Z, with nonlinear motion prediction, a Jacobian covariance update and gated GPS correction. The 32-tree Isolation Forest is fitted once on seeded synthetic clean residuals; its decision score supplements a physical innovation gate. Missing fixes are rejected directly.
+- **Simulation** — World map street segments or a fictional 150 m demo grid with up to 10 vehicles. Synthetic GPS faults modify only simulated observations. The simulator owns truth and attack configuration; the detector receives sensor rows only.
+- **Trust and EKF** — three-state position/heading filter uses independent speed, heading, and gyro Z, with nonlinear motion prediction, a Jacobian covariance update and gated GPS correction. The 32-tree Isolation Forest is fitted once on clean residuals from the supplied synthetic normal training split; its decision score supplements a physical innovation gate. Missing fixes are rejected directly.
 - **Recovery** — three consistent fixes restore GPS correction. Uncertainty is a modelled covariance radius, not measured accuracy; the nearest heading-compatible fictional road segment is used only within 18 m, without reducing covariance. Accelerometer samples are logged, not fused.
 - **Collaboration** — DBSCAN clusters distinct estimated incident reports (650 m neighborhood, minimum two vehicles). Noise reports do not make zones. Reports expire after 35 seconds unless recovery continues. Multiple zone centers feed the risk-weighted Dijkstra route. Zones are suspected areas, not verified interference sources.
 - **Routing** — Dijkstra compares distance against distance plus an edge penalty of 1200 × max(0, 1 − midpoint distance / 285), in metre-equivalent units. Vehicles finish their current segment before turning. Dashed orange shows the distance-only path for warned vehicles. The solid path includes the travelled trail and planned route. Red marks recovery. Route lengths in telemetry exclude the trail. A detour is only selected when it lowers the weighted cost.
@@ -74,19 +74,22 @@ Open http://localhost:5173. Vite proxies /api to 127.0.0.1:8000. Run npm run bui
 
 Position availability is the share of estimated covariance radii within the illustrative 10 m budget. It is not real-world availability or positional accuracy. GPS trust is a consistency score, not confidence probability.
 
-Run `python benchmark.py` to compare the previous detector and EKF/map-matching on identical sensor rows in 9 synthetic runs (1, 5 and 25 vehicles, normal/spoofing/jamming). The recorded benchmark-results.json reports confusion counts, error vs separate truth, recovery and CPU tick timing. No real driving, gradual spoofing, variable sensor bias or multipath validation is claimed. The synthetic grid is not for real routing.
+Run `python benchmark.py` to compare the previous detector and EKF/map-matching on identical sensor rows in 9 synthetic runs (1, 5 and 10 vehicles, normal/spoofing/jamming). The historical benchmark-results.json predates the 10-vehicle cap and dataset training. It reports confusion counts, error vs separate truth, recovery and CPU tick timing. No real driving, gradual spoofing, variable sensor bias or multipath validation is claimed. The synthetic grid is not for real routing.
 
 ### Dataset handoff
 
 CSV or JSON telemetry accepts optional scenario_id. Group by scenario_id and vehicle_id; time must strictly increase within each group. GPS missing values are blank/null; an initial valid fix is required. Ground truth is separate CSV with scenario_id,vehicle_id,timestamp,true_latitude,true_longitude,attack_type (normal/spoofing/jamming/natural_loss). Training must use entirely clean scenarios, and evaluation must use disjoint scenario IDs.
 
-    python dataset_eval.py datasets/mixed_scenarios.csv datasets/ground_truth.csv --train-normal datasets/normal_telemetry.csv
+The app fits its cached forest from NORMAL_001 through NORMAL_014 in datasets/data/normal_telemetry.csv. The other drives are reserved. The live simulator continues to generate its own motion on the selected roads. Analytics shows separate synthetic test results. Rebuild them before the frontend build with:
 
-This trains an offline Isolation Forest and reports confusion counts and position RMSE. It does not swap the live provisional model; review the dataset, calibration and evaluation first. Map matching is disabled for external replay because the fictional grid is not a valid external road map. The proposed road_network.json and incident_reports.csv are future inputs, not consumed by the live simulator.
+    python evaluate_bundle.py > dataset_results.json
+    npm run build
+
+The evaluator checks telemetry against separate reference keys from all four files and scores only the test partition. Mixed faults contribute to the corresponding spoofing and jamming counts. The supplied set has no natural loss labels. The fictional graph and incident annotations stay offline. External telemetry evaluation uses the EKF without snapping to unrelated simulator streets.
 
 ### Configuration API
 
-POST /api/configure with JSON such as {"fleet_size": 25, "attack_count": 5} or {"target_ids": ["AMB-01", "TRK-02"]}. The count and explicit list are mutually exclusive. Fleet size 1–25, count 0–fleet size. Invalid or duplicate IDs return 422. Resizing starts a new normal drive. Target changes restart the synthetic injection schedule. State includes targets, affected_ids, zones and per-vehicle ml_score. The existing API endpoints, UI, Render build configuration and 2D fallback remain supported.
+POST /api/configure with JSON such as {"fleet_size": 10, "attack_count": 5} or {"target_ids": ["AMB-01", "TRK-02"]}. The count and explicit list are mutually exclusive. Fleet size 1–10, count 0–fleet size. Invalid or duplicate IDs return 422. Resizing starts a new normal drive. Target changes restart the synthetic injection schedule. State includes targets, affected_ids, zones and per-vehicle ml_score. The existing API endpoints, UI, Render build configuration and 2D fallback remain supported.
 
 All scenarios are software-only and do not transmit RF signals or access actual vehicles.
 

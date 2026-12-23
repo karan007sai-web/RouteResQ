@@ -2,31 +2,15 @@
 import argparse, csv, json
 import numpy as np
 from dataset import read
-from detector import Detector, features, xy, fit_model
+from detector import Detector, xy, train_normal, TRAIN_IDS, dataset_model
 
 def key(row):
     return (row.get("scenario_id","legacy"),row["vehicle_id"])
 
-def train_normal(path):
-    """Fit on clean drives only; consecutive GPS/motion residuals."""
-    previous = {}
-    samples = []
-    for row in read(path):
-        k = key(row)
-        if row["latitude"] is None:
-            raise ValueError("Training requires clean GPS fixes")
-        p = xy(row["latitude"], row["longitude"])
-        if k in previous:
-            last, t = previous[k]
-            step = row["speed"]*(row["timestamp"]-t)
-            a = np.radians(row["heading"])
-            samples.append(features(p-last-step*np.array([np.sin(a),np.cos(a)]),a,step))
-        previous[k] = p,row["timestamp"]
-    if len(samples) < 32:
-        raise ValueError("At least 32 transitions required for provisional fitting")
-    return fit_model(samples), {k[0] for k in previous}
-
 def evaluate(path, truth_path, model=None, train_scenarios=()):
+    if model is None:
+        train_scenarios = set(train_scenarios) | TRAIN_IDS
+        model = dataset_model()
     labels = {}
     with open(truth_path, newline="", encoding="utf-8-sig") as f:
         for row in csv.DictReader(f):

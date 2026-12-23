@@ -1,5 +1,7 @@
 """CPU-only EKF and provisional Isolation Forest; sensor inputs only."""
 import math
+from pathlib import Path
+from dataset import read
 from functools import lru_cache
 import numpy as np
 from sklearn.ensemble import IsolationForest
@@ -16,13 +18,37 @@ def features(innovation, heading, step):
     across = np.array([along[1], -along[0]])
     return [float(innovation @ along), float(innovation @ across), float(step)]
 
+def train_normal(path, allowed=None):
+    """Fit on clean drives only; consecutive GPS/motion residuals."""
+    previous = {}
+    samples = []
+    for row in read(path):
+        k = (row.get("scenario_id","legacy"), row["vehicle_id"])
+        if allowed is not None and k[0] not in allowed:
+            continue
+        if row["latitude"] is None:
+            raise ValueError("Training requires clean GPS fixes")
+        p = xy(row["latitude"], row["longitude"])
+        if k in previous:
+            last, t = previous[k]
+            step = row["speed"]*(row["timestamp"]-t)
+            a = np.radians(row["heading"])
+            samples.append(features(p-last-step*np.array([np.sin(a),np.cos(a)]),a,step))
+        previous[k] = p,row["timestamp"]
+    if len(samples) < 32:
+        raise ValueError("At least 32 transitions required for provisional fitting")
+    return fit_model(samples), {k[0] for k in previous}
+
+# The supplied normal training partition. Labels are never loaded by the app.
+DATA = Path(__file__).resolve().parent / "datasets" / "data"
+TRAIN_IDS = frozenset(f"NORMAL_{i:03}" for i in range(1, 15))
+
 @lru_cache(maxsize=1)
-def provisional_model():
-    # Independent seeded clean sensor residuals, not benchmark scenarios.
-    rng = np.random.default_rng(4721)
-    samples = np.column_stack((rng.normal(0, 2, 2048),
-                               rng.normal(0, 2, 2048), rng.uniform(0, 20, 2048)))
-    return fit_model(samples)
+def dataset_model():
+    model, ids = train_normal(DATA / "normal_telemetry.csv", TRAIN_IDS)
+    if ids != TRAIN_IDS:
+        raise ValueError("Missing normal training scenarios")
+    return model
 
 def fit_model(samples):
     return IsolationForest(n_estimators=32, max_samples=256,
@@ -37,7 +63,7 @@ class Detector:
         self.bad = False
         self.good = 0
         self.radius = 3.0
-        self.model = model if model is not None else provisional_model()
+        self.model = model if model is not None else dataset_model()
         self.map_matching = map_matching
         self.streets = streets
         self.ml_score = None

@@ -8,7 +8,7 @@ def run():
     results=[]
     totals=dict(tp=0,tn=0,fp=0,fn=0)
     errors=[]; old_errors=[]; times=[]
-    for size in (1,5,25):
+    for size in (1,5,10):
         for mode in ("Normal","Spoofing","Jamming"):
             sim=Simulation(size)
             sim.configure_targets([v.id for v in sim.fleet[:max(1,size//2)]])

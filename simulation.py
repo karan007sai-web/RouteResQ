@@ -254,14 +254,14 @@ class StreetVehicle(Vehicle):
 class Simulation:
     def __init__(self, fleet_size=5, streets=None):
         self.streets = streets
-        if not 1 <= fleet_size <= 25:
-            raise ValueError("Fleet size must be 1–25")
+        if not 1 <= fleet_size <= 10:
+            raise ValueError("Fleet size must be 1–10")
         self.t = 0
         self.metrics = DetectionMetrics()
         self.paused = False
         self.mode = "Normal"
         specs = list(FLEET)
-        for i in range(5,25):
+        for i in range(5,10):
             x, y = (i*3)%13-6, (i*2)%9-4
             specs.append((f"{['AMB','TRK','VAN'][i%3]}-{i+1:02}", (x,y), (-x if x else 6,-y), (x,y), 8+i%6))
         self.fleet = [StreetVehicle(s, streets, i) if streets else Vehicle(s)
