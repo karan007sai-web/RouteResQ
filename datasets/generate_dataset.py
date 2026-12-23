@@ -34,7 +34,7 @@ def simulate(sid,kind,part,rng,inc):
             head[t]=(bearing(dx,dy)+rng.normal(0,1.2))%360
         accel=np.diff(speed,prepend=speed[0]); yaw=np.diff(np.unwrap(np.deg2rad(head)),prepend=np.deg2rad(head[0]))
         start=end=None; style="none"; affected=False
-        if kind=="spoofing": affected=vi in (0,2,4); start,end=(55,155) if vi%2==0 else (70,125); style="gradual" if vi%2==0 else "sudden"
+        if kind=="spoofing": affected=vi in (0,1,2,4); start,end=(55,155) if vi%2==0 else (70,125); style="gradual" if vi%2==0 else "sudden"
         elif kind=="jamming": affected=vi in (1,3); start,end=(45,80) if vi==1 else (65,160); style="temporary_loss" if vi==1 else "prolonged_loss"
         elif kind=="mixed":
             affected=vi in (0,1,3,4)
