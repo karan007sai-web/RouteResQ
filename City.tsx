@@ -1,3 +1,5 @@
+import { mapPlane } from "./mapPlane";
+import { drawVehicle } from "./vehicle3d";
 import { markerLayout } from "./markerLayout";
 import React, { useEffect, useRef, useState } from "react";
 import {cities, readStreets, type Center} from "./cityRoads";
@@ -29,6 +31,15 @@ const districts: [string, number, number][] = [
   ["Shanti Nagar", -2, -3.1],
   ["Ashok Nagar", 6, -2.2],
 ];
+const VehicleModel=React.memo(function VehicleModel({id,yaw,pitch}:{id:string;yaw:number;pitch:number}){
+  const ref=useRef<HTMLCanvasElement>(null);
+  React.useLayoutEffect(()=>{
+    const ctx=ref.current?.getContext("2d");
+    if(ctx) drawVehicle(ctx,id,yaw,pitch);
+  },[id,yaw,pitch]);
+  return <canvas ref={ref} width={104} height={104} aria-hidden style={{width:52,height:52,flex:"none",pointerEvents:"none"}}/>;
+});
+
 function VehicleArt({ id, angle }: { id: string; angle: number }) {
   const truck = id.startsWith("TRK"),
     med = id.startsWith("AMB");
@@ -136,6 +147,10 @@ function paint(
         (i === 2 && j === -2) ||
         (i === 5 && j === 2) ||
         (i === -6 && j === -2);
+      const [bx,by]=p(i+.5,j+.5);
+      const [cx,cy]=p(i+1,j+1);
+      const margin=Math.hypot(cx-bx,cy-by)*3+50;
+      if(bx < -margin || by < -margin || bx>w+margin || by>h+margin) continue;
       poly(
         block(i + 0.055, j + 0.055, 0.89, 0.89),
         park ? "#103337" : "#122335",
@@ -208,7 +223,7 @@ function paint(
           "#253c52",
           0.55,
         );
-        for (let k = 3; k < height; k += 3.6)
+        for (let k = 3; k < height; k += Math.max(3.6,height/10))
           poly(
             [a, b].map((t) => [pts[t][0], pts[t][1] - k]),
             "",
@@ -310,11 +325,13 @@ export function City({ s, select, update, replay }: { replay:boolean; s: State; 
   const saved = useRef<maplibregl.CameraOptions | null>(null);
   const [depth, setDepth] = useState(false),
     [full, setFull] = useState(false);
-  const [project, setProject] = useState<{ p: Projection }>();
+  const [project, setProject] = useState<{ p: Projection; pitch:number; bearing:number }>();
+  const changeView=useRef<(enabled:boolean)=>void>(()=>{});
   const ctrl = useRef<(n: number) => void>(() => {});
   useEffect(() => {
+    let tilted=depth;
     const center:Center = world ? origin.current : cities.Bengaluru;
-    let disposed = false, timer = 0;
+    let disposed = false, buildingsReady = false, timer = 0;
     let detach = () => {};
     setProject(undefined);
     const fallback = () => {
@@ -324,8 +341,8 @@ export function City({ s, select, update, replay }: { replay:boolean; s: State; 
     let el = root.current!,
       canvas = base.current!,
       m: maplibregl.Map | undefined;
-    let bearing = depth ? 15 : 0,
-      pitch = depth ? 46 : 0,
+    let bearing = tilted ? 15 : 0,
+      pitch = tilted ? 46 : 0,
       frame = 0;
     let dx = 0,
       dy = 0,
@@ -341,29 +358,26 @@ export function City({ s, select, update, replay }: { replay:boolean; s: State; 
       el.classList.add("adjusting");
       clearTimeout(hold);
       hold = window.setTimeout(() => el.classList.remove("adjusting"), 140);
+      if(m){
+        const p=mapPlane(origin.current,coord=>m!.project(coord));
+        setProject({p,pitch:m.getPitch(),bearing:m.getBearing()});
+        return;
+      }
       const w = el.clientWidth,
         h = el.clientHeight,
         dpr = Math.min(1.5, devicePixelRatio);
-      if(!world) canvas.width = w * dpr;
-      if(!world) canvas.height = h * dpr;
+      if(canvas.width!==Math.floor(w*dpr)) canvas.width=w*dpr;
+      if(canvas.height!==Math.floor(h*dpr)) canvas.height=h*dpr;
       const ctx = canvas.getContext("2d")!;
-      if(!world) ctx.scale(dpr, dpr);
+      ctx.setTransform(dpr,0,0,dpr,0,0);
       const size = Math.min(w / 12.6, h / 8.6) * scale;
       const rad = (bearing * Math.PI) / 180,
         cs = Math.cos(rad),
         sn = Math.sin(rad),
         tilt = (pitch * Math.PI) / 180;
-      const p: Projection = m
-        ? (x, y) => {
-            const pt = m!.project([
-              (world ? origin.current : center)[0] + (x * 150) / (world ? 111320*Math.cos(origin.current[1]*Math.PI/180) : 108500),
-              (world ? origin.current : center)[1] + (y * 150) / 111000,
-            ]);
-            return [pt.x, pt.y];
-          }
-        : (x, y) => {
+      const p: Projection = (x,y) => {
             const v = (x * sn + y * cs) * size;
-            const k = depth
+            const k = tilted
               ? 1 / (1 + Math.max(-0.65, (v / h) * 0.65 * Math.sin(tilt)))
               : 1;
             return [
@@ -371,19 +385,19 @@ export function City({ s, select, update, replay }: { replay:boolean; s: State; 
               h * 0.53 + dy - v * k * Math.cos(tilt),
             ];
           };
-      if (!world) paint(ctx, w, h, p, depth, pitch);
-      setProject({ p });
+      paint(ctx, w, h, p, tilted, pitch);
+      setProject({ p, pitch, bearing });
     };
     const home = () => {
-      bearing = depth ? 15 : 0;
-      pitch = depth ? 46 : 0;
+      bearing = tilted ? 15 : 0;
+      pitch = tilted ? 46 : 0;
       dx = dy = 0;
       scale = 1;
       m?.jumpTo({
         center: world ? origin.current : center,
         zoom: zoom(),
-        bearing: depth ? 15 : 0,
-        pitch: depth ? 46 : 0,
+        bearing: tilted ? 15 : 0,
+        pitch: tilted ? 46 : 0,
       });
       draw();
     };
@@ -396,7 +410,7 @@ export function City({ s, select, update, replay }: { replay:boolean; s: State; 
     };
     const turn = (degrees: number, elevation: number) => {
       bearing = (bearing + degrees) % 360;
-      pitch = depth ? Math.max(15, Math.min(world ? 80 : 59, pitch + elevation)) : 0;
+      pitch = tilted ? Math.max(15, Math.min(world ? 60 : 59, pitch + elevation)) : 0;
       m?.jumpTo({ bearing, pitch });
       redraw();
     };
@@ -437,29 +451,41 @@ export function City({ s, select, update, replay }: { replay:boolean; s: State; 
       ctrl.current(e.deltaY < 0 ? 1 : -1);
     };
     }
-    try {
-      if (!document.createElement("canvas").getContext("webgl2")) throw Error();
+    // The offline grid already has a canvas renderer.
+    if(world) try {
       m = new maplibregl.Map({
         container: target,
         center: world ? origin.current : center,
         zoom: zoom(),
         minZoom: world ? 1 : zoom() - 0.7,
         maxZoom: world ? 19 : zoom() + 1.4,
-        maxPitch: depth ? 80 : 0,
-        pitch: depth ? 46 : 0,
-        bearing: depth ? 15 : 0,
+        maxPitch: tilted ? 60 : 0,
+        pitch: tilted ? 46 : 0,
+        bearing: tilted ? 15 : 0,
         style: world ? "https://tiles.openfreemap.org/styles/liberty" : { version: 8, sources: {}, layers: [] },
         attributionControl: world ? {compact:true} : false,
         interactive: world,
         dragRotate: world,
-        touchPitch: world && depth,
+        touchPitch: true,
         pixelRatio: 1,
         fadeDuration: 0,
       });
       if (world) {
         camera.current=m;
         const map=m;
-        detach=flight(map,depth);
+        detach=flight(map,()=>tilted);
+        if(!tilted) map.touchPitch.disable();
+        let previous=0,slow=0;
+        map.on("render",()=>{
+          if(!tilted || !map.isMoving() || map.getPixelRatio()<1){previous=slow=0;return;}
+          const now=performance.now();
+          if(previous) slow=now-previous>39 ? slow+1 : Math.max(0,slow-1);
+          previous=now;
+          if(slow>=7) {
+            slow=0;
+            map.setPixelRatio(.8);
+          }
+        });
         map.on("move",redraw);
         map.on("dragstart",()=>follow(false));
         map.on("wheel",()=>follow(false));
@@ -470,28 +496,53 @@ export function City({ s, select, update, replay }: { replay:boolean; s: State; 
           clearTimeout(timer);
           if(!current.current.city) void deploy("Bengaluru",cities.Bengaluru);
           const layers=map.getStyle().layers;
-          const building=layers.find(l=>l.type==="fill" && l["source-layer"]==="building");
-          if(depth && building && "source" in building && !layers.some(l=>l.type==="fill-extrusion")){
+          const building=layers.find(l=>(l.type==="fill" || l.type==="fill-extrusion") && l["source-layer"]==="building");
+          if(building && "source" in building){
+            // A single opaque extrusion pass, underneath street labels.
+            for(const layer of layers) if(layer.type==="fill-extrusion" && layer["source-layer"]==="building")
+              map.setLayoutProperty(layer.id,"visibility","none");
             map.addLayer({id:"route-buildings",type:"fill-extrusion",source:building.source,
-              "source-layer":"building",minzoom:14,
-              paint:{"fill-extrusion-color":"#a4b5c4","fill-extrusion-opacity":0.78,
-                "fill-extrusion-height":["coalesce",["get","render_height"],8],
-                "fill-extrusion-base":["coalesce",["get","render_min_height"],0]}},
+              "source-layer":"building",minzoom:13.5,
+              layout:{visibility:tilted?"visible":"none"},
+              paint:{"fill-extrusion-color":["interpolate",["linear"],["to-number",["coalesce",["get","render_height"],["get","height"],10],10],0,"#e0dace",25,"#c1ced7",80,"#8ba7bf"],
+                "fill-extrusion-opacity":1,"fill-extrusion-vertical-gradient":true,
+                "fill-extrusion-height":["max",3,["to-number",["coalesce",["get","render_height"],["get","height"],10],10]],
+                "fill-extrusion-base":["to-number",["get","render_min_height"],0]}},
               layers.find(l=>l.type==="symbol")?.id);
+            buildingsReady=true;
           }
         });
-      } else m.touchZoomRotate.disableRotation();
+      }
     } catch {
+      m?.remove();
       m = undefined;
       fallback();
     }
+    changeView.current=(enabled)=>{
+      if(enabled===tilted) return;
+      tilted=enabled;
+      pitch=enabled?48:0;
+      if(m){
+        m.stop();
+        m.setMaxPitch(enabled?60:0);
+        if(enabled) m.touchPitch.enable();
+        else {
+          m.touchPitch.disable();
+          if(m.getPixelRatio()<1) m.setPixelRatio(1);
+        }
+        if(buildingsReady)
+          m.setLayoutProperty("route-buildings","visibility",enabled?"visible":"none");
+        m.easeTo({pitch,duration:enabled?350:0});
+      }
+      redraw();
+    };
     const ro = new ResizeObserver(() => {
       m?.resize();
       if(world) redraw(); else home();
     });
     ro.observe(el);
     if(world && m && saved.current) {
-      m.jumpTo({...saved.current,pitch:depth ? 50 : 0});
+      m.jumpTo({...saved.current,pitch:tilted ? 50 : 0});
       draw();
     } else home();
     return () => {
@@ -511,7 +562,8 @@ export function City({ s, select, update, replay }: { replay:boolean; s: State; 
       cancelAnimationFrame(frame);
       m?.remove();
     };
-  }, [depth,world]);
+  }, [world]);
+  useEffect(()=>changeView.current(depth),[depth]);
   const active=s.vehicles[focus] || s.vehicles[0];
   useEffect(()=>{
     if(!world || !following || !s.city || !active) return;
@@ -519,12 +571,12 @@ export function City({ s, select, update, replay }: { replay:boolean; s: State; 
     camera.current?.easeTo({center:[lng+active.pos[0]*150/(111320*Math.cos(lat*Math.PI/180)),lat+active.pos[1]*150/111000],duration:650,zoom:16});
   },[following,focus,s.t,world]);
   const p = project?.p;
-  const markers = p ? markerLayout(s.vehicles,p,world) : [];
+  const markers = p ? markerLayout(s.vehicles,p,world,depth) : [];
   return (
     <section ref={root} className={"city panel " + (replay?"review-map ":"") + (full ? "expanded " : "") + (s.vehicles.length>10 ? "dense " : "") + (world?"real-map":"")}>
       <div ref={host} className="absolute inset-0 cursor-grab" />
       <canvas
-        ref={base}
+        ref={base} hidden={world}
         className="absolute inset-0 w-full h-full pointer-events-none"
       />
       {p && ((!world && !s.city) || (world && !loading && s.city && camera.current && camera.current.getZoom()>=10)) && (
@@ -609,7 +661,9 @@ export function City({ s, select, update, replay }: { replay:boolean; s: State; 
                 style={{ left: x, top: y, color: v.dr ? "#ff596a" : (v.id.startsWith("AMB") ? colors[0] : v.id.startsWith("TRK") ? colors[1] : colors[4]) }}
               >
                 <b style={labelBelow?{top:48,bottom:"auto"}:undefined}>{v.id}</b>
-                <VehicleArt id={v.id} angle={angle}/>
+                {depth && project ? <VehicleModel id={v.id}
+                  yaw={Math.round((v.heading+(world?-1:1)*project.bearing)/2)*2}
+                  pitch={Math.round(project.pitch)}/> : <VehicleArt id={v.id} angle={angle}/>}
               </button>
             );
           })}
