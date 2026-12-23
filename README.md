@@ -85,7 +85,7 @@ The app fits its cached forest from NORMAL_001 through NORMAL_014 in datasets/da
     python evaluate_bundle.py > dataset_results.json
     npm run build
 
-The evaluator checks telemetry against separate reference keys from all four files and scores only the test partition. Mixed faults contribute to the corresponding spoofing and jamming counts. The supplied set has no natural loss labels. The fictional graph and incident annotations stay offline. External telemetry evaluation uses the EKF without snapping to unrelated simulator streets.
+The evaluator checks telemetry against separate reference keys from all four files and scores only the test partition. Mixed faults contribute to the corresponding spoofing and jamming counts. The supplied set has no natural loss labels. The detector uses a covariance-dependent lower threshold for unusual GPS innovations to catch gradual displacement earlier. These synthetic scenarios share a generator and the test score was previously inspected. Further validation requires independent drives. The fictional graph and incident annotations stay offline. External telemetry evaluation uses the EKF without snapping to unrelated simulator streets.
 
 ### Configuration API
 
@@ -104,11 +104,11 @@ Analytics shows cumulative per-observation F1, precision, recall and confusion c
 
 ## Street mode
 
-World map starts in 2D. Choose a city to move the fleet, or pan to a neighborhood and choose **Move fleet here**. Both start a fresh drive and reset scores, preserving fleet size, selected targets, pause and fault mode. The single in-memory session is shared across tabs and users. Use one tab for the demo. Follow tracks a selected vehicle. Drag to disengage. Switch to 3D for tilt.
+World map starts in 2D. Choose a city to move the fleet, or pan to a neighborhood and choose **Move fleet here**. Both start a fresh drive and reset scores, preserving fleet size, selected targets, pause and fault mode. Each page load starts an independent drive. The UI sends a random X-RouteResQ-Session UUID on every API call. The single worker stores up to 32 browser drives in memory, expiring them after 30 minutes idle or evicting the least recently used at capacity. Reloading or restarting the server starts fresh. API scripts without the header share a separate legacy drive. This separates simulations but provides no user authentication. Follow tracks a selected vehicle. Drag to disengage. Switch to 3D for tilt.
 
 The browser extracts road lines once per deployment from loaded OpenFreeMap transportation tiles (OpenStreetMap contributors, ODbL). Up to 2,400 segments around the camera center are sent to /api/streets. The server selects a connected component, simulates traffic and runs risk-weighted routing on it. The graph is undirected. Map tiles simplify geometry and omit some intersections, one-way restrictions and turn rules. Vehicles may share starts on sparse networks. This is a visual simulation, unsuitable for driving directions. Choose another neighborhood if roads are unavailable. The demo grid remains available via the map switch.
 
-Above ten vehicles, routine paths and labels are reduced. A single-pixel-ratio map and 2D default reduce graphics work. Performance depends on device and tile availability.
+The fleet is capped at ten vehicles. A single-pixel-ratio map and 2D default reduce graphics work. Performance depends on device and tile availability.
 
 ### Street risk areas and detours
 
@@ -118,7 +118,7 @@ Routing compares the length of each road inside the union of the buffers, then b
 
 ### Incident replay and route comparison
 
-Select Replay in the incident timeline to start three samples before the most recent recovery onset, or at the beginning of the available window. The current tab retains up to 30 simulated seconds in memory. Pause and drag the slider to review the fleet, the map and scores together. Back to live resumes this tab's polling. Another open tab may continue advancing the shared simulation. Reloading, resetting, switching cities or resizing the fleet clears the window.
+Select Replay in the incident timeline to start three samples before the most recent recovery onset, or at the beginning of the available window. The current tab retains up to 30 simulated seconds in memory. Pause and drag the slider to review the fleet, the map and scores together. Back to live resumes this tab's polling. Other browser tabs run independently. Reloading, resetting, switching cities or resizing the fleet clears the window.
 
 Select a vehicle on a street detour to compare both routes from the same decision junction. The distance inside risk areas counts overlapping buffers only once. The comparison stays fixed while the detour is active. Other vehicles display remaining route distances. No database or new dependency is required.
 

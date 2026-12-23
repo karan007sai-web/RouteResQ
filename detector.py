@@ -62,6 +62,7 @@ class Detector:
         self.t = None
         self.bad = False
         self.good = 0
+        self.recent_residuals = []
         self.radius = 3.0
         self.model = model if model is not None else dataset_model()
         self.map_matching = map_matching
@@ -121,8 +122,19 @@ class Detector:
             self.ml_score = float(self.model.decision_function([features(innovation, heading, step)])[0])
             # Hard physical gate and conservative hybrid ML gate. ML alone
             # cannot reject small residuals or override missing-fix handling.
-            gate = min(45.,max(12.,3*np.sqrt(np.trace(self.P[:2,:2]))))
-            rejected = residual > gate or (residual > 8 and self.ml_score < 0)
+            gate = min(45., max(4.5, 2.25*np.sqrt(np.trace(self.P[:2,:2]))))
+            # Catch the initial displacement before a slow drift pulls the
+            # filter along. Relax the ML gate as dead-reckoning noise grows.
+            ml_gate = min(8., max(3.5, 1.5*np.sqrt(np.trace(self.P[:2,:2]))))
+            # A robust noise floor avoids treating ordinary scatter as drift.
+            # Freeze it during recovery so faulty fixes cannot raise the gate.
+            noise_floor = 0.
+            if len(self.recent_residuals) >= 5:
+                noise_floor = min(18., 3.5 * float(np.median(self.recent_residuals)))
+            rejected = residual > noise_floor and (
+                residual > gate or (residual > ml_gate and self.ml_score < 0))
+            if not self.bad and not rejected:
+                self.recent_residuals = (self.recent_residuals + [residual])[-20:]
             self.score = int(max(0,100-min(100, max(0,residual-2)*4)))
             if rejected:
                 self.score = min(59,self.score)

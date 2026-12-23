@@ -1,3 +1,4 @@
+import { apiFetch } from "./api";
 import datasetResults from "./dataset_results.json";
 import { record, incidentStart } from "./replay";
 import React, { useState, useEffect } from "react";
@@ -211,7 +212,7 @@ function App() {
   async function send(action: string, config?: object) {
     if (config) setConfigBusy(true);
     try {
-      const r = await fetch("/api/" + action, {
+      const r = await apiFetch(action, {
         method: action === "state" ? "GET" : "POST",
         ...(config ? {headers: {"Content-Type": "application/json"}, body: JSON.stringify(config)} : {}),
       });
@@ -618,8 +619,8 @@ function App() {
                 </div>
                 <p>Synthetic observations since reset. Each fault is compared with all normal readings. A dash means no positive samples yet or an undefined ratio.</p>
                 <details>
-                  <summary className="cursor-pointer">Synthetic dataset · held-out test F1 {pct(datasetResults.scores.Overall.f1)}</summary>
-                  <p>Isolation Forest trained on 14 normal drives. Separate test across {datasetResults.scenarios} scenarios and {datasetResults.samples.toLocaleString()} observations, including mixed faults. Natural loss has no dataset examples.</p>
+                  <summary className="cursor-pointer">Synthetic dataset · test F1 {pct(datasetResults.scores.Overall.f1)}</summary>
+                  <p>Isolation Forest trained on 14 normal drives. Separate test across {datasetResults.scenarios} scenarios and {datasetResults.samples.toLocaleString()} observations, including mixed faults. All splits share one generator. Natural loss and real-world driving remain untested in this dataset.</p>
                   <div className="scores">
                     {Object.entries(datasetResults.scores).map(([name,d])=><article key={name}>
                       <b>{name} test F1</b><strong>{pct(d.f1)}</strong>

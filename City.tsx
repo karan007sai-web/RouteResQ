@@ -1,3 +1,4 @@
+import { apiFetch } from "./api";
 import { mapPlane } from "./mapPlane";
 import { drawVehicle } from "./vehicle3d";
 import { markerLayout, routeMotion } from "./markerLayout";
@@ -332,7 +333,7 @@ export function City({ s, select, update, replay }: { replay:boolean; s: State; 
         if(map.isMoving() || !map.isStyleLoaded() || (!map.areTilesLoaded() && attempt<12)) continue;
         const edges=readStreets(map,center);
         if(edges.length<3) continue;
-        const response=await fetch("/api/streets",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({city,center,edges})});
+        const response=await apiFetch("streets",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({city,center,edges})});
         if(!response.ok) throw Error();
         const next:State=await response.json();
         if(id!==pending.current) return;
@@ -359,7 +360,7 @@ export function City({ s, select, update, replay }: { replay:boolean; s: State; 
     setWorld(false);
     if(current.current.city) {
       try {
-        const response=await fetch("/api/grid",{method:"POST"});
+        const response=await apiFetch("grid",{method:"POST"});
         if(!response.ok) throw Error();
         update(await response.json());
       } catch {setNotice("Grid unavailable · Check connection");}
