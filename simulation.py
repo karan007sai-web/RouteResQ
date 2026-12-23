@@ -284,6 +284,7 @@ class Simulation:
         # used by the detector or clustering; targets are simulator settings.
         self.targets = [v.id for v in self.fleet[:min(2,fleet_size)]]
         self.onset = 0
+        self.exited = set()
         self.zones = []
         self.cluster_count = 0
         self.events = []
@@ -301,11 +302,38 @@ class Simulation:
             0, dict(t=self.t, source=source, message=message, level=level)
         )
 
+    def start_scenario(self):
+        self.onset = self.t
+        self.exited.clear()
+        if self.mode in ("Jamming", "Spoofing"):
+            # Anchor a new run to fresh reports, even during GPS recovery.
+            self.reports.clear()
+
+    @property
+    def zone_radius(self):
+        return RADIUS if self.streets else 285
+
+    def check_exit(self, v):
+        if self.mode not in ("Jamming", "Spoofing") or not self.affected(v.id):
+            return
+        report = self.reports.get(v.id)
+        if report is None:
+            return
+        # Overlapping circles form one exposure area. A lone grid report
+        # may have no DBSCAN circle, so use its first fix as a local buffer.
+        if any(norm(v.truth - center) <= self.zone_radius for center in self.zones):
+            return
+        if not any(norm(report[1] - center) <= self.zone_radius for center in self.zones):
+            if norm(v.truth - report[1]) <= self.zone_radius:
+                return
+        self.exited.add(v.id)
+        self.log(v.id, "Left risk area · Checking GPS fixes", "info")
+
     def set_mode(self, mode):
         if self.mode == mode:
             return
         self.mode = mode
-        self.onset = self.t
+        self.start_scenario()
         self.log(
             "Simulator",
             mode + " navigation" if mode == "Normal" else ("Environmental signal loss enabled" if mode == "NaturalLoss" else mode + " enabled"),
@@ -317,7 +345,7 @@ class Simulation:
         if len(ids) != len(set(ids)) or not set(ids) <= known:
             raise ValueError("Targets must be unique existing vehicle IDs")
         self.targets = list(ids)
-        self.onset = self.t
+        self.start_scenario()
         self.log("Simulator", f"{len(ids)} synthetic targets configured", "info")
 
     def environment(self, vehicle_id):
@@ -331,7 +359,7 @@ class Simulation:
     def affected(self, vehicle_id):
         if self.mode == "NaturalLoss":
             return self.environment(vehicle_id) is not None
-        if self.mode == "Normal" or vehicle_id not in self.targets:
+        if self.mode == "Normal" or vehicle_id not in self.targets or vehicle_id in self.exited:
             return False
         return self.t-self.onset >= (1 if vehicle_id == self.targets[0] else 3)
 
@@ -348,6 +376,7 @@ class Simulation:
             if v.warn and not before:
                 self.log(v.id, "Approaching weak GPS coverage", "warn")
             was = v.d.bad
+            self.check_exit(v)
             affected = self.affected(v.id)
             second = v.id in self.targets[1:]
             attack = self.mode if affected else "Normal"
@@ -356,7 +385,7 @@ class Simulation:
                 self.log("Simulator", "Tunnel · GPS blocked" if stage == "Tunnel" else "Tall buildings · GPS reflections", "info")
             v.measure(self.t, stage or attack)
             self.metrics.observe(attack, v.d.score < 60)
-            if v.d.bad and not was:
+            if v.d.bad and (not was or (affected and v.id not in self.reports)):
                 v.latency = max(1, self.t - self.onset - (2 if second else 0)) if affected else None
                 self.reports[v.id] = (self.t, v.d.pos.copy())
                 self.log(
@@ -367,6 +396,9 @@ class Simulation:
                 )
             if was and not v.d.bad:
                 self.log(v.id, "GPS restored after 3 consistent fixes")
+        if self.mode in ("Jamming", "Spoofing") and self.targets and self.exited == set(self.targets):
+            self.reports.clear()
+            self.set_mode("Normal")
         self.reports = {
             k: r
             for k, r in self.reports.items()
@@ -424,7 +456,7 @@ class Simulation:
             vehicles=[v.output() for v in self.fleet],
             zone=None if self.zone is None else (self.zone / 150).tolist(),
             zones=[(z / 150).tolist() for z in self.zones],
-            zone_radius_m=RADIUS if self.streets else 285,
+            zone_radius_m=self.zone_radius,
             cluster_count=self.cluster_count,
             targets=self.targets,
             affected_ids=[v.id for v in self.fleet if self.affected(v.id)],
